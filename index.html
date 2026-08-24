@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CulinaryVault — Recipe Hub &amp; Converter</title>
+<meta name="description" content="CulinaryVault: a recipe hub with metric/US unit switching, servings scaling, pan-size conversion, and interactive kitchen timers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ['IBM Plex Sans', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+        colors: {
+          navy: {
+            50:  '#EBF1F6',
+            100: '#D2E0EC',
+            200: '#A6C2D9',
+            300: '#7099BC',
+            400: '#3E6E96',
+            500: '#164C74',
+            600: '#0B3862',
+            700: '#00274C',
+            800: '#001B36',
+            900: '#001222'
+          },
+          canvas: '#F8FAFC'
+        },
+        boxShadow: {
+          card: '0 1px 2px rgba(15,23,42,0.05), 0 2px 8px rgba(0,39,76,0.06)',
+          pop:  '0 12px 32px rgba(0,39,76,0.18)'
+        }
+      }
+    }
+  };
+</script>
+<style>
+  :root { color-scheme: light; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+    background-color: #F8FAFC;
+  }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* Accessible, prominent focus states everywhere */
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible,
+  textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+    outline: 3px solid #00274C;
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  input[type="checkbox"]:focus-visible { outline-offset: 3px; }
+
+  /* Thin, quiet scrollbars for scroll panes */
+  .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
+  .scroll-thin::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+  summary::-webkit-details-marker { display: none; }
+  summary { list-style: none; }
+  details[open] > summary .chev { transform: rotate(180deg); }
+  .chev { transition: transform .18s ease; }
+
+  .peer:checked ~ .ingredient-text { text-decoration: line-through; color: #94A3B8; }
+
+  @keyframes cv-toast-in { from { opacity:0; transform: translateY(8px) scale(.98); } to { opacity:1; transform: translateY(0) scale(1); } }
+  .cv-toast { animation: cv-toast-in .18s ease-out; }
+
+  @keyframes cv-pulse-ring { 0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.35);} 50% { box-shadow: 0 0 0 8px rgba(220,38,38,0);} }
+  .cv-timer-urgent { animation: cv-pulse-ring 1.4s ease-in-out infinite; }
+
+  @keyframes cv-fade-in { from { opacity:0; } to { opacity:1; } }
+  .cv-fade { animation: cv-fade-in .15s ease-out; }
+
+  .cv-modal-panel { animation: cv-pop-in .16s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes cv-pop-in { from { opacity:0; transform: translateY(6px) scale(.98);} to { opacity:1; transform: translateY(0) scale(1);} }
+
+  /* Sidebar off-canvas on small screens */
+  #sidebar {
+    transform: translateX(-100%);
+    transition: transform .22s ease;
+  }
+  #sidebar.sidebar-open { transform: translateX(0); }
+  @media (min-width: 768px) {
+    #sidebar { position: static; transform: none; }
+  }
+
+  .vault-seam {
+    background-image: repeating-linear-gradient(90deg, rgba(255,255,255,0.14) 0 1px, transparent 1px 10px);
+  }
+</style>
+</head>
+<body class="bg-canvas text-slate-900 antialiased">
+
+<div id="appRoot" class="min-h-screen flex flex-col">
+
+  <!-- ============ HEADER ============ -->
+  <header class="bg-navy-700 text-white border-b border-navy-800">
+    <div class="px-4 sm:px-6 py-3 flex items-center gap-3">
+      <button data-action="toggle-sidebar" class="md:hidden p-2 -ml-2 rounded-lg hover:bg-white/10" aria-label="Open recipe list">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+      </button>
+
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="flex-none w-9 h-9 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center vault-seam">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+        </span>
+        <div class="min-w-0">
+          <h1 class="font-bold text-[15px] sm:text-base leading-tight truncate">CulinaryVault</h1>
+          <p class="text-[11px] text-navy-200 leading-tight hidden sm:block">Recipe Hub &amp; Converter</p>
+        </div>
+      </div>
+
+      <div class="flex-1"></div>
+
+      <!-- Unit system switcher -->
+      <div class="flex items-center rounded-lg bg-navy-800/70 border border-white/10 p-0.5 mr-1" role="group" aria-label="Unit system">
+        <button data-action="set-units" data-unit="metric" id="unitBtnMetric" class="px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-colors">Metric</button>
+        <button data-action="set-units" data-unit="us" id="unitBtnUs" class="px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-colors">US</button>
+      </div>
+
+      <button data-action="open-kitchen-modal" class="p-2 sm:px-3 sm:py-2 rounded-lg hover:bg-white/10 flex items-center gap-1.5 text-xs sm:text-sm font-medium" title="Kitchen weight/volume converter">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 7h14M5 7l-2 6a3 3 0 0 0 6 0l-2-6zM19 7l-2 6a3 3 0 0 0 6 0l-2-6z"/></svg>
+        <span class="hidden lg:inline">Kitchen Converter</span>
+      </button>
+
+      <button data-action="open-new-recipe" class="p-2 sm:px-3 sm:py-2 rounded-lg bg-white text-navy-700 hover:bg-navy-50 flex items-center gap-1.5 text-xs sm:text-sm font-semibold shadow-card" title="Create a new recipe">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span class="hidden lg:inline">New Recipe</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="flex flex-1 min-h-0 relative">
+
+    <!-- Mobile sidebar backdrop -->
+    <div id="sidebarBackdrop" data-action="toggle-sidebar" class="hidden md:hidden fixed inset-0 bg-slate-900/40 z-30"></div>
+
+    <!-- ============ SIDEBAR ============ -->
+    <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-[85vw] max-w-xs md:max-w-none md:w-80 flex-none bg-white border-r border-slate-200 flex flex-col">
+      <div class="p-4 border-b border-slate-100 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-500 uppercase tracking-wide">Recipe Box</h2>
+          <button data-action="toggle-sidebar" class="md:hidden p-1 text-slate-400 hover:text-navy-700" aria-label="Close recipe list">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
+        </div>
+        <label class="relative block">
+          <span class="sr-only">Search recipes</span>
+          <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="20" y1="20" x2="15.5" y2="15.5"/></svg>
+          <input id="searchInput" type="search" placeholder="Search recipes, ingredients…" class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm focus:bg-white">
+        </label>
+        <div id="categoryChips" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div id="recipeList" class="flex-1 overflow-y-auto scroll-thin p-3"></div>
+
+      <div class="p-3 border-t border-slate-100 flex items-center justify-between gap-2">
+        <span id="recipeCount" class="text-[11px] text-slate-400"></span>
+        <div class="flex items-center gap-1">
+          <button data-action="export-json" class="p-1.5 rounded-md text-slate-400 hover:text-navy-700 hover:bg-navy-50" title="Export all recipes as JSON" aria-label="Export recipes">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>
+          </button>
+          <button data-action="trigger-import" class="p-1.5 rounded-md text-slate-400 hover:text-navy-700 hover:bg-navy-50" title="Import recipes from JSON" aria-label="Import recipes">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V9m0 0-4 4m4-4 4 4M5 5h14"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ============ MAIN ============ -->
+    <main id="mainContent" class="flex-1 min-w-0 overflow-y-auto scroll-thin p-4 sm:p-6 lg:p-8"></main>
+  </div>
+</div>
+
+<!-- Modal root -->
+<div id="modalRoot"></div>
+
+<!-- Toasts -->
+<div id="toastContainer" class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 items-end"></div>
+
+<input type="file" id="importFileInput" accept="application/json" class="hidden">
+
+<datalist id="unitSuggestions">
+  <option value="g"></option><option value="kg"></option><option value="ml"></option><option value="l"></option>
+  <option value="tbsp"></option><option value="tsp"></option><option value="cup"></option><option value="cups"></option>
+  <option value="oz"></option><option value="lb"></option><option value="pinch"></option><option value="cm"></option>
+  <option value="in"></option><option value="large"></option><option value="whole"></option>
+</datalist>
+
+<script>
+'use strict';
+/* =========================================================================
+   CulinaryVault — Recipe Hub & Converter
+   Single-file vanilla JS application. No build step, no frameworks.
+   ========================================================================= */
+
+/* ---------- Constants ---------- */
+const STORAGE_KEY = 'culinaryVault.recipes.v1';
+const PREF_KEY    = 'culinaryVault.prefs.v1';
+
+/* ---------- Storage capability check ---------- */
+let storageOK = true;
+(function testStorage() {
+  try {
+    const k = '__cv_test__';
+    localStorage.setItem(k, '1');
+    localStorage.removeItem(k);
+  } catch (e) { storageOK = false; }
+})();
+
+/* ---------- Utilities ---------- */
+function uid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+function escapeHtml(str) {
+  const d = document.createElement('div');
+  d.textContent = (str ?? '').toString();
+  return d.innerHTML;
+}
+function escapeAttr(str) { return escapeHtml(str).replace(/"/g, '&quot;'); }
+function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+function deepClone(obj) {
+  return (window.structuredClone) ? structuredClone(obj) : JSON.parse(JSON.stringify(obj));
+}
+function roundToStep(value, step) {
+  step = step || 1;
+  return Math.round(value / step) * step;
+}
+function dateStamp() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function cmToIn(cm) { return cm / 2.54; }
+function inToCm(inch) { return inch * 2.54; }
+function fToC(f) { return (f - 32) * 5 / 9; }
+function cToF(c) { return c * 9 / 5 + 32; }
+
+const FRACTIONS = [
+  [0, ''], [1/8, '⅛'], [1/4, '¼'], [1/3, '⅓'], [3/8, '⅜'], [1/2, '½'],
+  [5/8, '⅝'], [2/3, '⅔'], [3/4, '¾'], [7/8, '⅞'], [1, '']
+];
+function toFraction(value) {
+  if (value == null || isNaN(value)) return '—';
+  if (value <= 0) return '0';
+  let whole = Math.floor(value + 1e-9);
+  let frac = value - whole;
+  let best = FRACTIONS[0], bestDiff = Infinity;
+  for (const f of FRACTIONS) {
+    const diff = Math.abs(frac - f[0]);
+    if (diff < bestDiff) { bestDiff = diff; best = f; }
+  }
+  let w = whole, label = best[1];
+  if (best[0] === 1) { w += 1; label = ''; }
+  if (w === 0 && label === '') return '0';
+  if (w === 0) return label;
+  if (label === '') return String(w);
+  return `${w}${label}`;
+}
+const FRACTION_UNITS = new Set(['cup', 'cups', 'tbsp', 'tsp']);
+function formatQty(value, unit) {
+  if (value == null || isNaN(value)) return '—';
+  const u = (unit || '').toLowerCase().trim();
+  if (FRACTION_UNITS.has(u)) return toFraction(value);
+  if (Math.abs(value) < 10) {
+    let s = value.toFixed(1);
+    if (s.endsWith('.0')) s = s.slice(0, -2);
+    return s;
+  }
+  return String(Math.round(value));
+}
+function pluralUnit(unit, value) {
+  if (!unit) return unit;
+  const u = unit.toLowerCase();
+  // Recipe convention: "1/2 cup" (singular) rather than "1/2 cups"; only pluralize above 1.
+  if (u === 'cup' || u === 'cups') return value > 1.0001 ? 'cups' : 'cup';
+  return unit;
+}
+
+/* ---------- Icon set (hand-drawn, license-free primitives) ---------- */
+const ICON = {
+  clock: (c='w-5 h-5') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/></svg>`,
+  edit: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"/></svg>`,
+  trash: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M8 7l1 13a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1l1-13"/></svg>`,
+  bulb: (c='w-5 h-5') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.45.9 1.16.9 1.9V16h5.2v-.2c0-.74.3-1.45.9-1.9A6 6 0 0 0 12 3z"/></svg>`,
+  bell: (c='w-5 h-5') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5H4.5S6 12 6 8z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>`,
+  ruler: (c='w-5 h-5') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="8" rx="1.5"/><line x1="7" y1="8" x2="7" y2="11"/><line x1="11" y1="8" x2="11" y2="11.5"/><line x1="15" y1="8" x2="15" y2="11"/></svg>`,
+  play: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`,
+  pause: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`,
+  refresh: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11A8 8 0 1 0 18.5 16"/><polyline points="20 5 20 11 14 11"/></svg>`,
+  close: (c='w-5 h-5') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>`,
+  plus: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  minus: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  scale: (c='w-5 h-5') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 7h14M5 7l-2 6a3 3 0 0 0 6 0l-2-6zM19 7l-2 6a3 3 0 0 0 6 0l-2-6z"/></svg>`,
+  book: (c='w-5 h-5') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 1 4 18.5v-13zM20 5.5A2.5 2.5 0 0 0 17.5 3H12v18h5.5a2.5 2.5 0 0 0 2.5-2.5v-13z"/></svg>`,
+  chevron: (c='w-4 h-4 chev') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`,
+  info: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="0.6" fill="currentColor" stroke="none"/></svg>`,
+  flag: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v18M5 4h11l-2 3 2 3H5"/></svg>`,
+  download: (c='w-4 h-4') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>`
+};
+
+/* =========================================================================
+   SEED DATA
+   ========================================================================= */
+const DEFAULT_RECIPE = {
+  id: 'seed-ny-cheesecake',
+  title: 'Classic Original New York Style Cheesecake',
+  category: 'Cheesecake',
+  source: 'Adapted from ninerbakes.com (adapted from Martha Stewart)',
+  baseServings: 12,
+  servingsUnit: 'slices',
+  prepTime: '30 min + overnight chilling',
+  cookTime: '70–80 min',
+  totalTime: 'About 9 hrs (mostly hands-off)',
+  ovenTempC: 163,
+  ovenTempF: 325,
+  pan: { shape: 'round', d1: 23, d2: null },
+  sections: [
+    {
+      name: 'Crust',
+      items: [
+        { name: 'Graham cracker crumbs', metricQty: 150, metricUnit: 'g', usQty: 5.3, usUnit: 'oz', scalable: true, note: { qty: 20, label: 'graham crackers, crushed', roundTo: 1 } },
+        { name: 'Unsalted butter, melted', metricQty: 90, metricUnit: 'ml', usQty: 6, usUnit: 'tbsp', scalable: true },
+        { name: 'Granulated sugar', metricQty: 30, metricUnit: 'g', usQty: 2.5, usUnit: 'tbsp', scalable: true },
+        { name: 'Salt', metricQty: 1, metricUnit: 'pinch', usQty: 1, usUnit: 'pinch', scalable: false }
+      ]
+    },
+    {
+      name: 'Filling',
+      items: [
+        { name: 'Cream cheese (Philadelphia), softened', metricQty: 1570, metricUnit: 'g', usQty: 55, usUnit: 'oz', scalable: true, note: { qty: 9, label: 'packages, softened', roundTo: 1 } },
+        { name: 'Granulated sugar', metricQty: 428, metricUnit: 'g', usQty: 2.1, usUnit: 'cups', scalable: true },
+        { name: 'All-purpose flour', metricQty: 70, metricUnit: 'g', usQty: 0.55, usUnit: 'cups', scalable: true },
+        { name: 'Sour cream', metricQty: 240, metricUnit: 'ml', usQty: 1, usUnit: 'cup', scalable: true },
+        { name: 'Vanilla extract', metricQty: 7, metricUnit: 'ml', usQty: 1.5, usUnit: 'tsp', scalable: true },
+        { name: 'Large eggs, room temperature', type: 'count', metricQty: 5, metricUnit: 'large eggs', usQty: 5, usUnit: 'large eggs', scalable: true, roundTo: 0.5 }
+      ]
+    }
+  ],
+  steps: [
+    'Preheat the oven to 163°C (325°F). Wrap the outside of a 23 cm (9-inch) springform pan tightly in two layers of heavy-duty foil to prepare for a water bath.',
+    'Pulse the graham crackers into fine crumbs, then stir in the melted butter, sugar, and a pinch of salt until the mixture looks like wet sand.',
+    'Press the crumb mixture firmly and evenly into the bottom of the prepared pan. Bake for 8–10 minutes, then set aside to cool slightly.',
+    'Beat the softened cream cheese on low speed until completely smooth, scraping down the bowl often — this is the key step for a lump-free filling.',
+    'Add the sugar and flour and beat on low speed until just combined. Mix in the sour cream and vanilla.',
+    'Add the eggs one at a time, beating on low speed after each addition just until incorporated. Avoid overmixing once the eggs go in — extra air in the batter is what causes the top to crack.',
+    'Pour the filling over the cooled crust. Set the springform pan in a large roasting pan and add hot water until it reaches about halfway up the sides.',
+    'Bake for 60–70 minutes, until the edges are set but the center still jiggles slightly when nudged. Turn off the oven, crack the door open, and let the cheesecake sit inside for 1 hour.',
+    'Remove from the water bath, run a thin knife around the edge of the pan, and let cool completely at room temperature. Chill, loosely covered, for at least 6 hours or overnight before releasing the ring and slicing.'
+  ],
+  notes: [
+    'Prefer a lighter filling? Reduce the cream cheese to 7–8 packages instead of 9 — the texture will be a touch less dense but still rich and creamy.',
+    'Every ingredient should be at room temperature before you start, especially the cream cheese and eggs — cold ingredients are the most common cause of a lumpy batter.',
+    'The water bath is what keeps the top from cracking. If you would rather skip it, set a shallow pan of hot water on the rack below the cheesecake instead.',
+    'This is a home-cook adaptation of the classic New York cheesecake method popularized by ninerbakes.com, itself adapted from Martha Stewart\'s original recipe.'
+  ],
+  createdAt: Date.now(),
+  updatedAt: Date.now()
+};
+
+/* =========================================================================
+   STATE
+   ========================================================================= */
+const state = {
+  recipes: [],
+  activeRecipeId: null,
+  unitSystem: 'metric',
+  search: '',
+  categoryFilter: 'All',
+  scaleFactors: {},        // recipeId -> { factor, targetServings }
+  panFrom: { shape: 'round', d1: 23, d2: 20 },
+  panTo:   { shape: 'round', d1: 20, d2: 20 },
+  panConverterOpen: false,
+  timers: [],               // { id, label, totalSec, remainingSec, running, finished }
+  kitchenModalOpen: false,
+  recipeFormOpen: false,
+  recipeFormMode: 'create', // 'create' | 'edit'
+  recipeFormEditingId: null,
+  storageWarningShown: false
+};
+
+/* ---------- Persistence ---------- */
+function loadRecipes() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    }
+  } catch (e) { storageOK = false; }
+  return null;
+}
+function persist() {
+  if (!storageOK) return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.recipes));
+  } catch (e) {
+    storageOK = false;
+    showStorageWarning();
+  }
+}
+function loadPrefs() {
+  try {
+    const raw = localStorage.getItem(PREF_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return null;
+}
+function persistPrefs() {
+  if (!storageOK) return;
+  try { localStorage.setItem(PREF_KEY, JSON.stringify({ unitSystem: state.unitSystem })); } catch (e) {}
+}
+function showStorageWarning() {
+  if (state.storageWarningShown) return;
+  state.storageWarningShown = true;
+  showToast('Browser storage isn\u2019t available in this preview, so changes will only last for this session. Open the downloaded HTML file directly in your browser for full saving.', 'warn', 7000);
+}
+
+/* =========================================================================
+   INIT
+   ========================================================================= */
+function init() {
+  const loaded = loadRecipes();
+  state.recipes = loaded && loaded.length ? loaded : [deepClone(DEFAULT_RECIPE)];
+  if (!loaded) persist();
+  state.activeRecipeId = state.recipes[0].id;
+
+  const prefs = loadPrefs();
+  if (prefs && (prefs.unitSystem === 'metric' || prefs.unitSystem === 'us')) {
+    state.unitSystem = prefs.unitSystem;
+  }
+  if (!storageOK) showStorageWarning();
+
+  syncPanFromActiveRecipe();
+  bindGlobalEvents();
+  render();
+  setInterval(timerTick, 1000);
+}
+
+/* =========================================================================
+   RENDER — ROOT
+   ========================================================================= */
+function render() {
+  // NOTE: renderModals() is intentionally NOT called here. Modals are opened,
+  // closed and refreshed explicitly by the actions that own them. This keeps
+  // an in-progress New/Edit Recipe form from ever being silently rebuilt (and
+  // its unsaved edits lost) by an unrelated background update.
+  renderHeaderState();
+  renderSidebar();
+  renderMain();
+}
+
+function renderHeaderState() {
+  const isMetric = state.unitSystem === 'metric';
+  const mBtn = document.getElementById('unitBtnMetric');
+  const uBtn = document.getElementById('unitBtnUs');
+  mBtn.className = 'px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ' + (isMetric ? 'bg-white text-navy-700' : 'text-navy-100 hover:text-white');
+  uBtn.className = 'px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ' + (!isMetric ? 'bg-white text-navy-700' : 'text-navy-100 hover:text-white');
+}
+
+/* =========================================================================
+   RENDER — SIDEBAR
+   ========================================================================= */
+function getFilteredRecipes() {
+  const q = state.search.trim().toLowerCase();
+  return state.recipes.filter(r => {
+    const cat = r.category || 'Uncategorized';
+    if (state.categoryFilter !== 'All' && cat !== state.categoryFilter) return false;
+    if (!q) return true;
+    if ((r.title || '').toLowerCase().includes(q)) return true;
+    if ((r.source || '').toLowerCase().includes(q)) return true;
+    if (cat.toLowerCase().includes(q)) return true;
+    return (r.sections || []).some(s => (s.items || []).some(it => (it.name || '').toLowerCase().includes(q)));
+  });
+}
+
+function renderCategoryChips() {
+  const cats = ['All', ...new Set(state.recipes.map(r => r.category || 'Uncategorized'))];
+  document.getElementById('categoryChips').innerHTML = cats.map(c => `
+    <button data-action="filter-category" data-cat="${escapeAttr(c)}"
+      class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${state.categoryFilter === c ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-slate-600 border-slate-200 hover:border-navy-300'}">
+      ${escapeHtml(c)}
+    </button>`).join('');
+}
+
+function recipeCardHtml(r) {
+  const active = r.id === state.activeRecipeId;
+  const ingredientCount = (r.sections || []).reduce((a, s) => a + (s.items ? s.items.length : 0), 0);
+  return `
+  <button data-action="select-recipe" data-id="${r.id}"
+    class="w-full text-left rounded-xl border p-3 mb-2 transition-colors ${active ? 'border-navy-700 bg-navy-50 shadow-card' : 'border-slate-200 bg-white hover:border-navy-300 hover:bg-navy-50/50'}">
+    <div class="flex items-start justify-between gap-2">
+      <h3 class="font-semibold text-[13.5px] text-navy-800 leading-snug">${escapeHtml(r.title)}</h3>
+      <span class="flex-none text-[9.5px] uppercase tracking-wide font-bold text-navy-700 bg-navy-100 rounded-full px-2 py-0.5">${escapeHtml(r.category || 'Recipe')}</span>
+    </div>
+    ${r.source ? `<p class="text-[11px] text-slate-400 mt-1 truncate">${escapeHtml(r.source)}</p>` : ''}
+    <div class="flex items-center gap-2 mt-2 text-[10.5px] text-slate-400">
+      <span>${ingredientCount} ingredient${ingredientCount === 1 ? '' : 's'}</span>
+      ${r.cookTime ? `<span>·</span><span>${escapeHtml(r.cookTime)}</span>` : ''}
+    </div>
+  </button>`;
+}
+
+function renderSidebar() {
+  const list = getFilteredRecipes();
+  const container = document.getElementById('recipeList');
+  container.innerHTML = list.length
+    ? list.map(recipeCardHtml).join('')
+    : `<div class="text-center py-10 px-3">
+         <p class="text-sm font-medium text-slate-500">No recipes match</p>
+         <p class="text-xs text-slate-400 mt-1">Try a different search or category.</p>
+       </div>`;
+  renderCategoryChips();
+  const countEl = document.getElementById('recipeCount');
+  countEl.textContent = `${state.recipes.length} recipe${state.recipes.length === 1 ? '' : 's'}`;
+}
+
+/* =========================================================================
+   RENDER — MAIN / RECIPE DETAIL
+   ========================================================================= */
+function findRecipe(id) { return state.recipes.find(r => r.id === id) || null; }
+
+function scaleFactorFor(recipeId) {
+  const sf = state.scaleFactors[recipeId];
+  return sf ? sf.factor : 1;
+}
+function servingsFor(recipe) {
+  const sf = state.scaleFactors[recipe.id];
+  return sf ? sf.targetServings : recipe.baseServings;
+}
+
+function renderMain() {
+  const recipe = findRecipe(state.activeRecipeId);
+  const el = document.getElementById('mainContent');
+  if (!recipe) {
+    el.innerHTML = `
+      <div class="max-w-lg mx-auto text-center py-24">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-navy-50 border border-navy-100 flex items-center justify-center text-navy-700 mb-4">${ICON.book('w-7 h-7')}</div>
+        <h2 class="text-lg font-semibold text-navy-800">No recipe selected</h2>
+        <p class="text-sm text-slate-500 mt-1">Pick a recipe from the sidebar, or create a new one.</p>
+        <button data-action="open-new-recipe" class="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-navy-700 text-white text-sm font-semibold hover:bg-navy-600">${ICON.plus('w-4 h-4')} New Recipe</button>
+      </div>`;
+    return;
+  }
+  el.innerHTML = recipeDetailHtml(recipe);
+}
+
+function recipeDetailHtml(recipe) {
+  return `
+  <div class="max-w-6xl mx-auto space-y-6 cv-fade">
+    ${recipeHeaderCard(recipe)}
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+      <div class="lg:col-span-2 space-y-6">
+        ${ingredientsCard(recipe)}
+        ${stepsCard(recipe)}
+        ${notesCard(recipe)}
+      </div>
+      <div class="space-y-6 lg:sticky lg:top-6">
+        ${panConverterCard(recipe)}
+        ${timersCard()}
+      </div>
+    </div>
+  </div>`;
+}
+
+function recipeHeaderCard(recipe) {
+  const servings = servingsFor(recipe);
+  const factor = scaleFactorFor(recipe.id);
+  const isMetric = state.unitSystem === 'metric';
+  const tempLine = isMetric ? `${recipe.ovenTempC ?? '—'}°C` : `${recipe.ovenTempF ?? '—'}°F`;
+  const panLine = panLabel(recipe.pan, isMetric);
+
+  return `
+  <div class="rounded-2xl bg-white border border-slate-200 shadow-card p-5 sm:p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <span class="inline-block text-[10px] font-bold uppercase tracking-wide text-navy-700 bg-navy-100 rounded-full px-2.5 py-1 mb-2">${escapeHtml(recipe.category || 'Recipe')}</span>
+        <h1 class="text-2xl sm:text-[28px] font-bold text-navy-800 leading-tight">${escapeHtml(recipe.title)}</h1>
+        ${recipe.source ? `<p class="text-sm text-slate-500 italic mt-1">${escapeHtml(recipe.source)}</p>` : ''}
+      </div>
+      <div class="flex items-center gap-1 flex-none">
+        <button data-action="open-edit-recipe" data-id="${recipe.id}" class="p-2 rounded-lg text-slate-400 hover:text-navy-700 hover:bg-navy-50" aria-label="Edit recipe" title="Edit recipe">${ICON.edit()}</button>
+        <button data-action="delete-recipe" data-id="${recipe.id}" class="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50" aria-label="Delete recipe" title="Delete recipe">${ICON.trash()}</button>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-2 mt-4">
+      ${recipe.prepTime ? metaChip(ICON.clock('w-3.5 h-3.5'), 'Prep', recipe.prepTime) : ''}
+      ${recipe.cookTime ? metaChip(ICON.clock('w-3.5 h-3.5'), 'Cook', recipe.cookTime) : ''}
+      ${(recipe.ovenTempC || recipe.ovenTempF) ? metaChip(ICON.flag('w-3.5 h-3.5'), 'Oven', tempLine) : ''}
+      ${panLine ? metaChip(ICON.ruler('w-3.5 h-3.5'), 'Pan', panLine) : ''}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-4 mt-5 pt-4 border-t border-slate-100">
+      <div class="flex items-center gap-3">
+        <span class="text-sm font-semibold text-slate-600">Yield</span>
+        <div class="flex items-center rounded-lg border border-slate-300 overflow-hidden">
+          <button data-action="servings-dec" data-id="${recipe.id}" class="w-9 h-9 flex items-center justify-center text-navy-700 hover:bg-navy-50 disabled:opacity-30 disabled:cursor-not-allowed" aria-label="Decrease servings" ${servings <= 1 ? 'disabled' : ''}>${ICON.minus()}</button>
+          <span class="w-16 text-center font-bold tnum text-navy-800" aria-live="polite">${servings} <span class="text-xs font-medium text-slate-400">${escapeHtml(recipe.servingsUnit || 'servings')}</span></span>
+          <button data-action="servings-inc" data-id="${recipe.id}" class="w-9 h-9 flex items-center justify-center text-navy-700 hover:bg-navy-50" aria-label="Increase servings">${ICON.plus()}</button>
+        </div>
+      </div>
+      ${Math.abs(factor - 1) > 0.001 ? `
+        <span class="text-xs font-semibold tnum text-navy-700 bg-navy-50 border border-navy-100 rounded-full px-2.5 py-1">${factor.toFixed(2)}× recipe</span>
+        <button data-action="servings-reset" data-id="${recipe.id}" class="text-xs font-semibold text-slate-500 hover:text-navy-700 underline underline-offset-2">Reset to original</button>
+      ` : ''}
+    </div>
+  </div>`;
+}
+
+function metaChip(icon, label, value) {
+  return `<span class="inline-flex items-center gap-1.5 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600">
+    <span class="text-navy-600">${icon}</span><span class="font-semibold text-slate-500">${label}:</span> <span class="tnum">${escapeHtml(String(value))}</span>
+  </span>`;
+}
+
+function panLabel(pan, isMetric) {
+  if (!pan || !pan.shape) return '';
+  if (pan.shape === 'round') {
+    return isMetric ? `${pan.d1} cm round` : `${cmToIn(pan.d1).toFixed(1)}" round`;
+  }
+  if (pan.shape === 'square') {
+    return isMetric ? `${pan.d1} cm square` : `${cmToIn(pan.d1).toFixed(1)}" square`;
+  }
+  if (pan.shape === 'rectangle') {
+    return isMetric ? `${pan.d1}×${pan.d2} cm` : `${cmToIn(pan.d1).toFixed(1)}×${cmToIn(pan.d2).toFixed(1)}"`;
+  }
+  return '';
+}
+
+/* ---------- Ingredients card ---------- */
+function ingredientLineHtml(item, factor) {
+  const isMetric = state.unitSystem === 'metric';
+
+  if (item.type === 'count') {
+    const val = roundToStep(item.metricQty * factor, item.roundTo || 0.5);
+    return `<span class="font-semibold tnum text-navy-700">${toFraction(val)}</span> ${escapeHtml(item.metricUnit)}`;
+  }
+
+  if (item.scalable === false) {
+    return `<span class="font-semibold text-navy-700">${escapeHtml(isMetric ? item.metricUnit : item.usUnit)}</span>`;
+  }
+
+  const qty = isMetric ? item.metricQty : item.usQty;
+  const unitRaw = isMetric ? item.metricUnit : item.usUnit;
+  const scaled = qty * factor;
+  const unit = pluralUnit(unitRaw, scaled);
+  let line = `<span class="font-semibold tnum text-navy-700">${formatQty(scaled, unit)}</span> ${escapeHtml(unit)}`;
+  if (item.note) {
+    const noteVal = roundToStep(item.note.qty * factor, item.note.roundTo || 1);
+    line += ` <span class="text-slate-400">(${noteVal} ${escapeHtml(item.note.label)})</span>`;
+  }
+  return line;
+}
+
+function ingredientsCard(recipe) {
+  const factor = scaleFactorFor(recipe.id);
+  const sections = (recipe.sections || []).map(sec => `
+    <div>
+      <h3 class="text-[11px] font-bold uppercase tracking-wide text-navy-500 mb-1.5">${escapeHtml(sec.name)}</h3>
+      <div>
+        ${(sec.items || []).map(item => `
+          <label class="flex items-start gap-3 py-2.5 border-b border-slate-100 last:border-0 cursor-pointer group">
+            <input type="checkbox" class="peer mt-1 h-4 w-4 rounded border-slate-300 text-navy-700 focus:ring-navy-700">
+            <span class="ingredient-text text-sm text-slate-700 leading-relaxed">
+              ${ingredientLineHtml(item, factor)} <span class="text-slate-700">${escapeHtml(item.name)}</span>
+            </span>
+          </label>
+        `).join('')}
+      </div>
+    </div>
+  `).join('<div class="h-2"></div>');
+
+  return `
+  <section class="rounded-2xl bg-white border border-slate-200 shadow-card p-5 sm:p-6">
+    <h2 class="flex items-center gap-2 text-lg font-bold text-navy-800 mb-4">${ICON.scale('w-5 h-5')} Ingredients</h2>
+    ${sections || '<p class="text-sm text-slate-400">No ingredients yet.</p>'}
+  </section>`;
+}
+
+function stepsCard(recipe) {
+  const steps = recipe.steps || [];
+  return `
+  <section class="rounded-2xl bg-white border border-slate-200 shadow-card p-5 sm:p-6">
+    <h2 class="flex items-center gap-2 text-lg font-bold text-navy-800 mb-4">${ICON.book('w-5 h-5')} Method</h2>
+    ${steps.length ? `
+      <ol class="space-y-4">
+        ${steps.map((s, i) => `
+          <li class="flex gap-3.5">
+            <span class="flex-none w-7 h-7 rounded-full bg-navy-700 text-white flex items-center justify-center text-xs font-bold tnum mt-0.5">${i + 1}</span>
+            <p class="text-[14.5px] text-slate-700 leading-relaxed pt-0.5">${escapeHtml(s)}</p>
+          </li>`).join('')}
+      </ol>` : '<p class="text-sm text-slate-400">No steps yet.</p>'}
+  </section>`;
+}
+
+function notesCard(recipe) {
+  const notes = recipe.notes || [];
+  if (!notes.length) return '';
+  return `
+  <section class="rounded-2xl bg-white border border-slate-200 shadow-card p-5 sm:p-6">
+    <h2 class="flex items-center gap-2 text-lg font-bold text-navy-800 mb-4">${ICON.bulb('w-5 h-5')} Baker&rsquo;s Notes</h2>
+    <div class="space-y-3">
+      ${notes.map(n => `
+        <div class="flex gap-3 rounded-xl border border-navy-100 bg-navy-50/70 p-4">
+          <span class="flex-none text-navy-700 mt-0.5">${ICON.bulb('w-4 h-4')}</span>
+          <p class="text-[13.5px] text-slate-700 leading-relaxed">${escapeHtml(n)}</p>
+        </div>`).join('')}
+    </div>
+  </section>`;
+}
+
+/* ---------- Pan converter card ---------- */
+function syncPanFromActiveRecipe() {
+  const recipe = findRecipe(state.activeRecipeId);
+  if (recipe && recipe.pan && recipe.pan.shape) {
+    state.panFrom = { shape: recipe.pan.shape, d1: recipe.pan.d1, d2: recipe.pan.d2 || recipe.pan.d1 };
+  }
+}
+function computePanArea(pan) {
+  if (!pan || !pan.shape || !pan.d1) return 0;
+  if (pan.shape === 'round') return Math.PI * Math.pow(pan.d1 / 2, 2);
+  if (pan.shape === 'square') return pan.d1 * pan.d1;
+  if (pan.shape === 'rectangle') return pan.d1 * (pan.d2 || pan.d1);
+  return 0;
+}
+const ROUND_PRESETS = [15, 18, 20, 23, 25, 26, 28, 30];
+const SQUARE_PRESETS = [20, 23, 25];
+const RECT_PRESETS = [[20, 30], [23, 33], [23, 23]];
+
+function panPickerHtml(prefix, pan) {
+  const isMetric = state.unitSystem === 'metric';
+  const shape = pan.shape;
+  const inLabel = (cm) => isMetric ? '' : ` <span class="text-slate-400">(${cmToIn(cm).toFixed(1)}")</span>`;
+  const presets = shape === 'round' ? ROUND_PRESETS : shape === 'square' ? SQUARE_PRESETS : null;
+
+  return `
+  <div class="rounded-xl border border-slate-200 p-3 space-y-2.5">
+    <div class="flex items-center gap-2">
+      <select data-action="pan-shape" data-pan="${prefix}" class="flex-1 rounded-lg border-slate-300 text-xs font-medium py-1.5">
+        <option value="round" ${shape === 'round' ? 'selected' : ''}>Round</option>
+        <option value="square" ${shape === 'square' ? 'selected' : ''}>Square</option>
+        <option value="rectangle" ${shape === 'rectangle' ? 'selected' : ''}>Rectangle</option>
+      </select>
+    </div>
+    <div class="flex items-center gap-2">
+      <label class="flex-1 text-xs text-slate-500">
+        ${shape === 'round' ? 'Diameter (cm)' : shape === 'square' ? 'Side (cm)' : 'Length (cm)'}
+        <input type="number" min="1" step="0.5" data-action="pan-dim" data-pan="${prefix}" data-dim="d1" value="${pan.d1}" class="mt-0.5 w-full rounded-lg border-slate-300 text-sm tnum py-1.5">
+      </label>
+      ${shape === 'rectangle' ? `
+      <label class="flex-1 text-xs text-slate-500">Width (cm)
+        <input type="number" min="1" step="0.5" data-action="pan-dim" data-pan="${prefix}" data-dim="d2" value="${pan.d2 || pan.d1}" class="mt-0.5 w-full rounded-lg border-slate-300 text-sm tnum py-1.5">
+      </label>` : ''}
+    </div>
+    <p class="text-[11px] text-slate-400">${escapeHtml(inLabel(pan.d1).replace(/<[^>]+>/g, m => m))}</p>
+    ${presets ? `
+    <div class="flex flex-wrap gap-1">
+      ${presets.map(p => `<button data-action="pan-preset" data-pan="${prefix}" data-d1="${p}" class="px-2 py-1 rounded-md text-[11px] font-semibold border ${p === pan.d1 ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-slate-500 border-slate-200 hover:border-navy-300'}">${p}cm</button>`).join('')}
+    </div>` : `
+    <div class="flex flex-wrap gap-1">
+      ${RECT_PRESETS.map(([a,b]) => `<button data-action="pan-preset-rect" data-pan="${prefix}" data-d1="${a}" data-d2="${b}" class="px-2 py-1 rounded-md text-[11px] font-semibold border ${(a===pan.d1&&b===pan.d2) ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-slate-500 border-slate-200 hover:border-navy-300'}">${a}×${b}</button>`).join('')}
+    </div>`}
+  </div>`;
+}
+
+function panConverterCard(recipe) {
+  const areaFrom = computePanArea(state.panFrom);
+  const areaTo = computePanArea(state.panTo);
+  const ratio = areaFrom > 0 ? areaTo / areaFrom : 1;
+  const newServings = Math.max(1, Math.round((recipe.baseServings || 1) * ratio));
+  const pct = ((ratio - 1) * 100);
+  const pctLabel = pct >= 0 ? `+${pct.toFixed(0)}%` : `${pct.toFixed(0)}%`;
+
+  return `
+  <details ${state.panConverterOpen ? 'open' : ''} class="rounded-2xl bg-white border border-slate-200 shadow-card overflow-hidden" data-role="pan-details">
+    <summary data-action="toggle-pan-details" class="cursor-pointer select-none px-5 py-4 font-bold text-navy-800 flex items-center justify-between">
+      <span class="flex items-center gap-2 text-base">${ICON.ruler()} Pan Converter</span>
+      ${ICON.chevron()}
+    </summary>
+    <div class="px-5 pb-5 pt-1 space-y-4 border-t border-slate-100">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">From (this recipe)</p>
+        ${panPickerHtml('from', state.panFrom)}
+      </div>
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">To (target pan)</p>
+        ${panPickerHtml('to', state.panTo)}
+      </div>
+      <div class="rounded-xl bg-navy-50 border border-navy-100 p-4 text-center">
+        <p class="text-2xl font-bold tnum text-navy-800">${ratio.toFixed(2)}×</p>
+        <p class="text-xs text-slate-500 mt-0.5">batter needed <span class="tnum">(${pctLabel})</span> · ≈ <span class="tnum font-semibold">${newServings}</span> ${escapeHtml(recipe.servingsUnit || 'servings')}</p>
+      </div>
+      <button data-action="apply-pan-ratio" data-id="${recipe.id}" class="w-full py-2.5 rounded-lg bg-navy-700 text-white text-sm font-semibold hover:bg-navy-600">Apply Pan Ratio to Active Recipe</button>
+    </div>
+  </details>`;
+}
+
+/* ---------- Timers card ---------- */
+function formatTime(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+function createTimer(minutes) {
+  minutes = clamp(minutes || 10, 1, 240);
+  const t = { id: uid(), label: `Timer ${state.timers.length + 1}`, totalSec: minutes * 60, remainingSec: minutes * 60, running: false, finished: false };
+  state.timers.push(t);
+  renderTimersOnly();
+}
+function findTimer(id) { return state.timers.find(t => t.id === id); }
+function adjustTimer(id, deltaSec) {
+  const t = findTimer(id); if (!t) return;
+  t.finished = false;
+  t.remainingSec = clamp(t.remainingSec + deltaSec, 0, 240 * 60);
+  t.totalSec = Math.max(t.totalSec, t.remainingSec);
+  renderTimersOnly();
+}
+function setTimerMinutes(id, minutes) {
+  const t = findTimer(id); if (!t) return;
+  minutes = clamp(minutes, 1, 240);
+  t.totalSec = minutes * 60;
+  t.remainingSec = minutes * 60;
+  t.finished = false;
+  t.running = false;
+  renderTimersOnly();
+}
+function toggleTimerRun(id) {
+  const t = findTimer(id); if (!t) return;
+  if (t.remainingSec <= 0) { t.remainingSec = t.totalSec; }
+  t.finished = false;
+  t.running = !t.running;
+  renderTimersOnly();
+}
+function resetTimer(id) {
+  const t = findTimer(id); if (!t) return;
+  t.remainingSec = t.totalSec;
+  t.running = false;
+  t.finished = false;
+  renderTimersOnly();
+}
+function removeTimer(id) {
+  state.timers = state.timers.filter(t => t.id !== id);
+  renderTimersOnly();
+}
+function timerTick() {
+  let changed = false;
+  state.timers.forEach(t => {
+    if (t.running && t.remainingSec > 0) {
+      t.remainingSec -= 1;
+      changed = true;
+      if (t.remainingSec <= 0) {
+        t.remainingSec = 0;
+        t.running = false;
+        t.finished = true;
+        playChime();
+        showToast(`${t.label} is done!`, 'success', 6000);
+      }
+    }
+  });
+  if (changed) renderTimersOnly();
+}
+function playChime() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const start = now + i * 0.16;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.32, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.38);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.4);
+    });
+  } catch (e) { console.warn('Chime unavailable:', e); }
+}
+
+function timerCardHtml(t) {
+  const urgent = t.running && t.remainingSec <= 10 && t.remainingSec > 0;
+  const pct = t.totalSec > 0 ? (1 - t.remainingSec / t.totalSec) * 100 : 0;
+  return `
+  <div class="rounded-xl border ${t.finished ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-white'} p-3.5 space-y-2.5 ${urgent ? 'cv-timer-urgent' : ''}">
+    <div class="flex items-center justify-between gap-2">
+      <input data-action="timer-rename" data-id="${t.id}" value="${escapeAttr(t.label)}" class="text-xs font-semibold text-slate-600 bg-transparent border-0 border-b border-transparent focus:border-navy-300 px-0 py-0.5 w-28 truncate">
+      <button data-action="remove-timer" data-id="${t.id}" class="text-slate-300 hover:text-red-500" aria-label="Remove timer">${ICON.close('w-4 h-4')}</button>
+    </div>
+    <div class="text-center">
+      <span class="text-3xl font-bold tnum ${t.finished ? 'text-red-600' : 'text-navy-800'}">${formatTime(t.remainingSec)}</span>
+    </div>
+    <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+      <div class="h-full bg-navy-600 transition-all" style="width:${clamp(pct,0,100)}%"></div>
+    </div>
+    <div class="flex items-center justify-center gap-1.5">
+      <button data-action="timer-adjust" data-id="${t.id}" data-delta="-300" class="px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 hover:border-navy-300 text-slate-500">-5m</button>
+      <button data-action="timer-adjust" data-id="${t.id}" data-delta="-60" class="px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 hover:border-navy-300 text-slate-500">-1m</button>
+      <button data-action="timer-adjust" data-id="${t.id}" data-delta="60" class="px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 hover:border-navy-300 text-slate-500">+1m</button>
+      <button data-action="timer-adjust" data-id="${t.id}" data-delta="300" class="px-2 py-1 rounded-md text-[11px] font-bold border border-slate-200 hover:border-navy-300 text-slate-500">+5m</button>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button data-action="timer-toggle" data-id="${t.id}" class="flex-1 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${t.running ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-navy-700 text-white'}">
+        ${t.running ? ICON.pause('w-3.5 h-3.5') : ICON.play('w-3.5 h-3.5')} ${t.running ? 'Pause' : 'Start'}
+      </button>
+      <button data-action="timer-reset" data-id="${t.id}" class="py-1.5 px-2.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-500 hover:border-navy-300" aria-label="Reset timer">${ICON.refresh('w-3.5 h-3.5')}</button>
+    </div>
+  </div>`;
+}
+
+function timersCard() {
+  return `
+  <section class="rounded-2xl bg-white border border-slate-200 shadow-card p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="flex items-center gap-2 text-lg font-bold text-navy-800">${ICON.bell()} Timers</h2>
+      <div class="flex items-center gap-1.5">
+        <input type="number" id="customTimerMinutes" min="1" max="240" placeholder="min" class="w-16 rounded-lg border-slate-300 text-xs tnum py-1.5">
+        <button data-action="add-timer" class="px-2.5 py-1.5 rounded-lg bg-navy-700 text-white text-xs font-semibold flex items-center gap-1">${ICON.plus('w-3.5 h-3.5')} Add</button>
+      </div>
+    </div>
+    <div id="timersList" class="space-y-3">
+      ${state.timers.length ? state.timers.map(timerCardHtml).join('') : '<p class="text-xs text-slate-400 text-center py-4">No timers running. Add one above.</p>'}
+    </div>
+  </section>`;
+}
+function renderTimersOnly() {
+  const container = document.getElementById('timersList');
+  if (!container) return;
+  container.innerHTML = state.timers.length ? state.timers.map(timerCardHtml).join('') : '<p class="text-xs text-slate-400 text-center py-4">No timers running. Add one above.</p>';
+}
+
+/* =========================================================================
+   TOASTS
+   ========================================================================= */
+function showToast(message, type = 'info', duration = 3200) {
+  const container = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  const palette = {
+    info:    'bg-navy-700 text-white',
+    success: 'bg-emerald-600 text-white',
+    error:   'bg-red-600 text-white',
+    warn:    'bg-amber-500 text-white'
+  };
+  el.className = `cv-toast max-w-xs sm:max-w-sm rounded-xl px-4 py-3 text-sm shadow-pop ${palette[type] || palette.info}`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.transition = 'opacity .25s ease';
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 260);
+  }, duration);
+}
+
+/* =========================================================================
+   MODALS — root render + Kitchen Converter + Recipe Form
+   ========================================================================= */
+function renderModals() {
+  const root = document.getElementById('modalRoot');
+  const anyOpen = state.kitchenModalOpen || state.recipeFormOpen;
+  let html = '';
+  if (state.kitchenModalOpen) html += kitchenModalHtml();
+  if (state.recipeFormOpen) html += recipeFormModalHtml();
+  root.innerHTML = html;
+  if (state.recipeFormOpen) populateRecipeForm();
+  if (state.kitchenModalOpen) bindKitchenModalLive();
+
+  // Contain keyboard focus (and screen-reader navigation) to the modal while
+  // it's open, so background controls can't be reached and can't silently
+  // trigger a background render that would rebuild this modal mid-edit.
+  const appRoot = document.getElementById('appRoot');
+  if (appRoot) { if (anyOpen) appRoot.setAttribute('inert', ''); else appRoot.removeAttribute('inert'); }
+}
+
+function modalShell(id, title, iconHtml, bodyHtml, widthClass = 'max-w-lg') {
+  return `
+  <div class="fixed inset-0 z-[90] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="${id}-title">
+    <div class="absolute inset-0 bg-slate-900/50" data-action="close-modal" data-modal="${id}"></div>
+    <div class="cv-modal-panel relative bg-white rounded-2xl shadow-pop w-full ${widthClass} max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-100 flex-none">
+        <h2 id="${id}-title" class="flex items-center gap-2 text-base font-bold text-navy-800">${iconHtml} ${title}</h2>
+        <button data-action="close-modal" data-modal="${id}" class="p-1.5 rounded-lg text-slate-400 hover:text-navy-700 hover:bg-navy-50" aria-label="Close">${ICON.close()}</button>
+      </div>
+      <div class="overflow-y-auto scroll-thin px-5 sm:px-6 py-5 flex-1">${bodyHtml}</div>
+    </div>
+  </div>`;
+}
+
+/* ---------- Kitchen Converter modal ---------- */
+const BAKING_INGREDIENTS = [
+  { name: 'All-purpose flour', gramsPerCup: 120 },
+  { name: 'Granulated sugar', gramsPerCup: 200 },
+  { name: 'Brown sugar (packed)', gramsPerCup: 220 },
+  { name: 'Powdered sugar', gramsPerCup: 120 },
+  { name: 'Butter', gramsPerCup: 227 },
+  { name: 'Cream cheese', gramsPerCup: 225 },
+  { name: 'Sour cream', gramsPerCup: 240 },
+  { name: 'Milk', gramsPerCup: 245 },
+  { name: 'Cocoa powder', gramsPerCup: 90 },
+  { name: 'Honey / syrup', gramsPerCup: 340 },
+  { name: 'Rolled oats', gramsPerCup: 90 }
+];
+const MEASURES = [
+  { label: '1 cup', frac: 1 }, { label: '¾ cup', frac: 0.75 }, { label: '⅔ cup', frac: 2/3 },
+  { label: '½ cup', frac: 0.5 }, { label: '⅓ cup', frac: 1/3 }, { label: '¼ cup', frac: 0.25 },
+  { label: '1 tbsp', frac: 1/16 }, { label: '1 tsp', frac: 1/48 }
+];
+const VOLUME_EQUIV = [
+  ['1 cup', '240 ml'], ['¾ cup', '180 ml'], ['⅔ cup', '160 ml'], ['½ cup', '120 ml'],
+  ['⅓ cup', '80 ml'], ['¼ cup', '60 ml'], ['1 tbsp', '15 ml'], ['1 tsp', '5 ml']
+];
+const OVEN_TEMPS = [275, 300, 325, 350, 375, 400, 425, 450];
+
+function kitchenModalHtml() {
+  const body = `
+  <div class="space-y-6">
+    <div>
+      <h3 class="text-sm font-bold text-navy-800 mb-2">Quick calculator</h3>
+      <div class="grid grid-cols-2 gap-2">
+        <select id="kcIngredient" class="rounded-lg border-slate-300 text-sm">
+          ${BAKING_INGREDIENTS.map(i => `<option value="${i.gramsPerCup}">${escapeHtml(i.name)}</option>`).join('')}
+        </select>
+        <select id="kcMeasure" class="rounded-lg border-slate-300 text-sm">
+          ${MEASURES.map(m => `<option value="${m.frac}">${m.label}</option>`).join('')}
+        </select>
+      </div>
+      <div class="mt-3 rounded-xl bg-navy-50 border border-navy-100 p-4 text-center">
+        <p id="kcResultG" class="text-2xl font-bold tnum text-navy-800">120 g</p>
+        <p id="kcResultOz" class="text-xs text-slate-500 tnum">≈ 4.2 oz</p>
+      </div>
+    </div>
+
+    <div>
+      <h3 class="text-sm font-bold text-navy-800 mb-2">Volume equivalents</h3>
+      <table class="w-full text-sm">
+        <tbody>
+          ${VOLUME_EQUIV.map(([a, b]) => `<tr class="border-b border-slate-100 last:border-0"><td class="py-1.5 text-slate-600">${a}</td><td class="py-1.5 text-right font-semibold tnum text-navy-700">${b}</td></tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div>
+      <h3 class="text-sm font-bold text-navy-800 mb-2">Oven temperature</h3>
+      <div class="flex items-center gap-2 mb-3">
+        <input id="kcTempF" type="number" placeholder="°F" class="w-full rounded-lg border-slate-300 text-sm tnum">
+        <span class="text-slate-400 text-xs flex-none">=</span>
+        <input id="kcTempC" type="number" placeholder="°C" class="w-full rounded-lg border-slate-300 text-sm tnum">
+      </div>
+      <table class="w-full text-sm">
+        <thead><tr class="text-[11px] uppercase tracking-wide text-slate-400"><th class="text-left font-semibold pb-1">°F</th><th class="text-right font-semibold pb-1">°C</th></tr></thead>
+        <tbody>
+          ${OVEN_TEMPS.map(f => `<tr class="border-b border-slate-100 last:border-0"><td class="py-1.5 tnum text-slate-600">${f}°F</td><td class="py-1.5 text-right tnum font-semibold text-navy-700">${Math.round(fToC(f))}°C</td></tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>`;
+  return modalShell('kitchen', 'Kitchen Converter', ICON.scale(), body, 'max-w-md');
+}
+
+function bindKitchenModalLive() {
+  const ing = document.getElementById('kcIngredient');
+  const meas = document.getElementById('kcMeasure');
+  const resG = document.getElementById('kcResultG');
+  const resOz = document.getElementById('kcResultOz');
+  function updateCalc() {
+    const gramsPerCup = parseFloat(ing.value);
+    const frac = parseFloat(meas.value);
+    const grams = gramsPerCup * frac;
+    resG.textContent = `${grams < 10 ? grams.toFixed(1) : Math.round(grams)} g`;
+    resOz.textContent = `≈ ${(grams * 0.035274).toFixed(1)} oz`;
+  }
+  ing.addEventListener('change', updateCalc);
+  meas.addEventListener('change', updateCalc);
+  updateCalc();
+
+  const tf = document.getElementById('kcTempF');
+  const tc = document.getElementById('kcTempC');
+  tf.addEventListener('input', () => { if (tf.value !== '') tc.value = Math.round(fToC(parseFloat(tf.value))); else tc.value=''; });
+  tc.addEventListener('input', () => { if (tc.value !== '') tf.value = Math.round(cToF(parseFloat(tc.value))); else tf.value=''; });
+}
+
+/* =========================================================================
+   RECIPE IMPORTER — client-side only.
+   Tries schema.org Recipe JSON-LD first (what most cooking sites embed for
+   Google), then falls back to a heuristic plain-text parser. Everything it
+   produces lands in the editable form fields — nothing is auto-saved.
+   ========================================================================= */
+function stripHtml(str) {
+  if (str == null) return '';
+  const div = document.createElement('div');
+  div.innerHTML = String(str);
+  return (div.textContent || '').replace(/\s+/g, ' ').trim();
+}
+function formatISODuration(iso) {
+  if (!iso || typeof iso !== 'string') return '';
+  const m = iso.match(/P(?:\d+D)?T(?:(\d+)H)?(?:(\d+)M)?/i);
+  if (!m || (!m[1] && !m[2])) return '';
+  const parts = [];
+  if (m[1]) parts.push(`${parseInt(m[1], 10)} hr`);
+  if (m[2]) parts.push(`${parseInt(m[2], 10)} min`);
+  return parts.join(' ');
+}
+function findRecipeNode(obj, depth) {
+  depth = depth || 0;
+  if (!obj || typeof obj !== 'object' || depth > 6) return null;
+  if (Array.isArray(obj)) {
+    for (const o of obj) { const r = findRecipeNode(o, depth + 1); if (r) return r; }
+    return null;
+  }
+  const types = obj['@type'] ? (Array.isArray(obj['@type']) ? obj['@type'] : [obj['@type']]) : [];
+  if (types.some(t => /recipe/i.test(String(t)))) return obj;
+  if (obj['@graph']) { const r = findRecipeNode(obj['@graph'], depth + 1); if (r) return r; }
+  if (obj.mainEntity) { const r = findRecipeNode(obj.mainEntity, depth + 1); if (r) return r; }
+  return null;
+}
+function flattenInstructions(instr) {
+  if (!instr) return [];
+  if (typeof instr === 'string') return instr.split(/\r?\n+/).map(s => stripHtml(s)).filter(Boolean);
+  if (Array.isArray(instr)) return instr.flatMap(flattenInstructions);
+  if (typeof instr === 'object') {
+    if (instr.itemListElement) return flattenInstructions(instr.itemListElement);
+    if (instr.text) return [stripHtml(instr.text)];
+    if (instr.name) return [stripHtml(instr.name)];
+  }
+  return [];
+}
+
+const IMPORT_UNIT_NORMALIZE = {
+  tablespoon: 'tbsp', tablespoons: 'tbsp', tbsps: 'tbsp',
+  teaspoon: 'tsp', teaspoons: 'tsp', tsps: 'tsp',
+  ounce: 'oz', ounces: 'oz', pound: 'lb', pounds: 'lb', lbs: 'lb',
+  inch: 'in', cloves: 'clove', cans: 'can', sticks: 'stick', grams: 'g', gram: 'g',
+  kilograms: 'kg', kilogram: 'kg', milliliters: 'ml', milliliter: 'ml', liters: 'l', liter: 'l'
+};
+const IMPORT_KNOWN_UNITS = new Set([
+  'g', 'kg', 'ml', 'l', 'cup', 'cups', 'tbsp', 'tsp', 'oz', 'lb', 'pinch', 'cm', 'in',
+  'large', 'whole', 'clove', 'can', 'stick', ...Object.keys(IMPORT_UNIT_NORMALIZE)
+]);
+const IMPORT_METRIC_ONLY = new Set(['g', 'kg', 'ml', 'l', 'cm']);
+const IMPORT_US_ONLY = new Set(['oz', 'lb', 'cup', 'cups', 'in']);
+const UNICODE_FRACTIONS = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1/3, '⅔': 2/3, '⅛': 0.125, '⅜': 0.375, '⅝': 0.625, '⅞': 0.875 };
+
+function parseQtyToken(tok) {
+  tok = (tok || '').trim();
+  if (!tok) return null;
+  let m = tok.match(/^(\d+)?([¼½¾⅓⅔⅛⅜⅝⅞])$/);
+  if (m) return (m[1] ? parseInt(m[1], 10) : 0) + UNICODE_FRACTIONS[m[2]];
+  m = tok.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);
+  if (m) return (m[1] ? parseInt(m[1], 10) : 0) + (parseInt(m[2], 10) / parseInt(m[3], 10));
+  if (/^\d+(\.\d+)?$/.test(tok)) return parseFloat(tok);
+  return null;
+}
+function parseIngredientLine(line) {
+  line = (line || '').replace(/^[-•*\u2022]\s*/, '').trim();
+  if (!line) return null;
+  const tokens = line.split(/\s+/);
+  let qty = null, consumed = 0;
+  if (tokens.length) {
+    const twoTok = tokens.length > 1 ? parseQtyToken(tokens.slice(0, 2).join(' ')) : null;
+    const oneTok = parseQtyToken(tokens[0]);
+    if (twoTok != null) { qty = twoTok; consumed = 2; }
+    else if (oneTok != null) { qty = oneTok; consumed = 1; }
+  }
+  let unit = '';
+  if (qty != null && tokens.length > consumed) {
+    const cand = tokens[consumed].toLowerCase().replace(/[.,;]$/, '');
+    const normalized = IMPORT_UNIT_NORMALIZE[cand] || cand;
+    if (IMPORT_KNOWN_UNITS.has(cand) || IMPORT_KNOWN_UNITS.has(normalized)) { unit = normalized; consumed += 1; }
+  }
+  const name = tokens.slice(consumed).join(' ').replace(/^,\s*/, '').trim() || line;
+  const item = { name, scalable: true, metricQty: 0, metricUnit: '', usQty: 0, usUnit: '' };
+  if (qty != null && unit) {
+    if (IMPORT_METRIC_ONLY.has(unit)) { item.metricQty = qty; item.metricUnit = unit; }
+    else if (IMPORT_US_ONLY.has(unit)) { item.usQty = qty; item.usUnit = unit; }
+    else { item.metricQty = qty; item.metricUnit = unit; item.usQty = qty; item.usUnit = unit; }
+  } else if (qty != null) {
+    item.metricQty = qty; item.usQty = qty;
+  }
+  return item;
+}
+
+function extractJsonLdRecipe(raw) {
+  const re = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = re.exec(raw))) {
+    try {
+      const data = JSON.parse(m[1].trim());
+      const node = findRecipeNode(data);
+      if (node) {
+        const title = stripHtml(node.name || '');
+        const rawIngredients = Array.isArray(node.recipeIngredient) ? node.recipeIngredient
+          : (Array.isArray(node.ingredients) ? node.ingredients : []);
+        const ingredients = rawIngredients.map(s => parseIngredientLine(stripHtml(String(s)))).filter(Boolean);
+        const steps = flattenInstructions(node.recipeInstructions);
+        let servings = null;
+        const yieldVal = node.recipeYield || node.yield;
+        if (yieldVal) {
+          const s = Array.isArray(yieldVal) ? yieldVal.join(' ') : String(yieldVal);
+          const nm = s.match(/\d+/);
+          if (nm) servings = parseInt(nm[0], 10);
+        }
+        return {
+          title, ingredients, steps, servings,
+          prepTime: formatISODuration(node.prepTime),
+          cookTime: formatISODuration(node.cookTime)
+        };
+      }
+    } catch (e) { /* malformed block — keep scanning for another one */ }
+  }
+  return null;
+}
+
+function heuristicParseRecipe(raw) {
+  const looksLikeHtml = /<\/?[a-z][\s\S]*>/i.test(raw);
+  const text = looksLikeHtml ? stripHtml(raw) : raw;
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+  let ingStart = -1, stepStart = -1;
+  lines.forEach((l, i) => {
+    if (ingStart === -1 && /^ingredients?\b/i.test(l)) ingStart = i;
+    if (stepStart === -1 && /^(instructions?|directions?|method|steps?)\b/i.test(l)) stepStart = i;
+  });
+
+  let title = '';
+  if (lines.length && lines[0].length <= 80 && lines[0] !== lines[ingStart] && lines[0] !== lines[stepStart]) {
+    title = lines[0];
+  }
+
+  let ingredientLines = [], stepLines = [];
+  if (ingStart !== -1) {
+    const end = (stepStart !== -1 && stepStart > ingStart) ? stepStart : lines.length;
+    ingredientLines = lines.slice(ingStart + 1, end);
+  }
+  if (stepStart !== -1) {
+    stepLines = lines.slice(stepStart + 1);
+  } else if (ingStart === -1) {
+    stepLines = lines.slice(title ? 1 : 0);
+  }
+
+  const ingredients = ingredientLines.map(parseIngredientLine).filter(Boolean);
+  const steps = stepLines.map(l => l.replace(/^\s*(\d+[.)]|[-•*\u2022])\s*/, '')).filter(Boolean);
+
+  return { title, ingredients, steps, servings: null, prepTime: '', cookTime: '' };
+}
+
+function parseRecipeFromText(raw) {
+  const fromLd = extractJsonLdRecipe(raw);
+  if (fromLd && (fromLd.ingredients.length || fromLd.steps.length)) return fromLd;
+  return heuristicParseRecipe(raw);
+}
+
+async function handleFetchImportUrl() {
+  const urlInput = document.getElementById('rf-importUrl');
+  const status = document.getElementById('rf-importStatus');
+  const url = urlInput.value.trim();
+  if (!url) { status.textContent = 'Enter a recipe URL first.'; return; }
+  status.textContent = 'Fetching…';
+  try {
+    const res = await fetch(url, { mode: 'cors' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    const textarea = document.getElementById('rf-importText');
+    if (textarea) textarea.value = text;
+    const sourceEl = document.getElementById('rf-source');
+    if (sourceEl && !sourceEl.value) sourceEl.value = url;
+    status.textContent = 'Fetched the page — click "Parse into form below" to extract the recipe.';
+  } catch (err) {
+    status.textContent = 'Couldn\u2019t fetch that page directly (many sites block this from browser apps). Copy the recipe text from the page instead and paste it below.';
+  }
+}
+
+function handleParseImportText() {
+  const raw = document.getElementById('rf-importText').value;
+  if (!raw || !raw.trim()) { showToast('Paste some recipe text (or a fetched page) first.', 'error'); return; }
+  const parsed = parseRecipeFromText(raw);
+  if (!parsed || (!parsed.ingredients.length && !parsed.steps.length)) {
+    showToast('Couldn\u2019t find ingredients or steps in that text — try pasting more of the page, or fill in the form manually.', 'error');
+    return;
+  }
+  if (parsed.title) document.getElementById('rf-title').value = parsed.title;
+  if (parsed.servings) document.getElementById('rf-servings').value = parsed.servings;
+  const catEl = document.getElementById('rf-category');
+  if (!catEl.value) catEl.value = 'Imported';
+  if (parsed.prepTime) document.getElementById('rf-prepTime').value = parsed.prepTime;
+  if (parsed.cookTime) document.getElementById('rf-cookTime').value = parsed.cookTime;
+  const urlVal = document.getElementById('rf-importUrl').value.trim();
+  const sourceEl = document.getElementById('rf-source');
+  if (urlVal && !sourceEl.value) sourceEl.value = urlVal;
+
+  document.getElementById('sectionsContainer').innerHTML = '';
+  document.getElementById('stepsContainer').innerHTML = '';
+  addSectionBlock({ name: 'Ingredients', items: parsed.ingredients.length ? parsed.ingredients : [null] });
+  if (parsed.steps.length) parsed.steps.forEach(s => addStepRow(s)); else addStepRow();
+
+  const status = document.getElementById('rf-importStatus');
+  if (status) status.textContent = '';
+  showToast(`Imported ${parsed.ingredients.length} ingredient${parsed.ingredients.length === 1 ? '' : 's'} and ${parsed.steps.length} step${parsed.steps.length === 1 ? '' : 's'} — please review before saving.`, 'success', 5500);
+}
+
+/* ---------- Recipe form modal (create / edit) ---------- */
+function recipeFormModalHtml() {
+  const isEdit = state.recipeFormMode === 'edit';
+  const importPanel = isEdit ? '' : `
+    <details class="rounded-xl border border-navy-100 bg-navy-50/60 overflow-hidden" open>
+      <summary class="cursor-pointer select-none px-3.5 py-3 flex items-center justify-between">
+        <span class="text-xs font-bold text-navy-800 flex items-center gap-1.5">${ICON.download('w-3.5 h-3.5')} Import from a website (optional)</span>
+        ${ICON.chevron('w-3.5 h-3.5 chev text-navy-400')}
+      </summary>
+      <div class="px-3.5 pb-3.5 space-y-2.5 border-t border-navy-100 pt-3">
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          Paste a recipe link and click Fetch, or copy the ingredients &amp; instructions (or the page's full text/source) from a site or email and paste them below. Everything lands in the form for you to check — automatic parsing isn&rsquo;t perfect.
+        </p>
+        <div class="flex gap-2">
+          <input id="rf-importUrl" type="url" placeholder="https://example.com/recipe" class="flex-1 rounded-lg border-slate-300 text-xs">
+          <button type="button" data-action="fetch-import-url" class="px-3 py-1.5 rounded-lg bg-white border border-navy-200 text-navy-700 text-xs font-semibold hover:bg-navy-50 flex-none">Fetch</button>
+        </div>
+        <p id="rf-importStatus" class="text-[11px] text-navy-600 min-h-[1em]"></p>
+        <textarea id="rf-importText" rows="4" placeholder="…or paste recipe text here" class="w-full rounded-lg border-slate-300 text-xs"></textarea>
+        <button type="button" data-action="parse-import-text" class="px-3 py-1.5 rounded-lg bg-navy-700 text-white text-xs font-semibold hover:bg-navy-600">Parse into form below</button>
+      </div>
+    </details>`;
+  const body = `
+  <form id="recipeForm" class="space-y-5">
+    ${importPanel}
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label class="text-xs font-semibold text-slate-500 sm:col-span-2">Title
+        <input id="rf-title" required class="mt-1 w-full rounded-lg border-slate-300 text-sm" placeholder="e.g. Classic Banana Bread">
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Category
+        <input id="rf-category" list="rf-cat-list" class="mt-1 w-full rounded-lg border-slate-300 text-sm" placeholder="e.g. Dessert">
+        <datalist id="rf-cat-list">${[...new Set(state.recipes.map(r => r.category).filter(Boolean))].map(c => `<option value="${escapeAttr(c)}">`).join('')}</datalist>
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Source (optional)
+        <input id="rf-source" class="mt-1 w-full rounded-lg border-slate-300 text-sm" placeholder="e.g. Grandma's recipe box">
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Base servings
+        <input id="rf-servings" type="number" min="1" value="4" class="mt-1 w-full rounded-lg border-slate-300 text-sm tnum">
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Servings unit
+        <input id="rf-servingsUnit" value="servings" class="mt-1 w-full rounded-lg border-slate-300 text-sm" placeholder="slices, servings, cookies…">
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Prep time
+        <input id="rf-prepTime" class="mt-1 w-full rounded-lg border-slate-300 text-sm" placeholder="e.g. 20 min">
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Cook time
+        <input id="rf-cookTime" class="mt-1 w-full rounded-lg border-slate-300 text-sm" placeholder="e.g. 45 min">
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Oven temp (°C)
+        <input id="rf-tempC" type="number" class="mt-1 w-full rounded-lg border-slate-300 text-sm tnum">
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Oven temp (°F)
+        <input id="rf-tempF" type="number" class="mt-1 w-full rounded-lg border-slate-300 text-sm tnum">
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Pan shape
+        <select id="rf-panShape" class="mt-1 w-full rounded-lg border-slate-300 text-sm">
+          <option value="">— none —</option>
+          <option value="round">Round</option>
+          <option value="square">Square</option>
+          <option value="rectangle">Rectangle</option>
+        </select>
+      </label>
+      <label class="text-xs font-semibold text-slate-500">Pan size (cm)
+        <div class="flex gap-1.5 mt-1">
+          <input id="rf-panD1" type="number" step="0.5" class="w-full rounded-lg border-slate-300 text-sm tnum" placeholder="d1">
+          <input id="rf-panD2" type="number" step="0.5" class="w-full rounded-lg border-slate-300 text-sm tnum" placeholder="d2 (rect.)">
+        </div>
+      </label>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-sm font-bold text-navy-800">Ingredient sections</h3>
+        <button type="button" data-action="add-section" class="text-xs font-semibold text-navy-700 hover:underline flex items-center gap-1">${ICON.plus('w-3.5 h-3.5')} Add section</button>
+      </div>
+      <p class="text-[11px] text-slate-400 mb-2">Enter both a metric and a US amount for each ingredient so the unit switch works instantly. Uncheck "scales" for fixed items like a pinch of salt.</p>
+      <div id="sectionsContainer" class="space-y-3"></div>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-sm font-bold text-navy-800">Method steps</h3>
+        <button type="button" data-action="add-step" class="text-xs font-semibold text-navy-700 hover:underline flex items-center gap-1">${ICON.plus('w-3.5 h-3.5')} Add step</button>
+      </div>
+      <div id="stepsContainer" class="space-y-2"></div>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-sm font-bold text-navy-800">Baker&rsquo;s notes</h3>
+        <button type="button" data-action="add-note" class="text-xs font-semibold text-navy-700 hover:underline flex items-center gap-1">${ICON.plus('w-3.5 h-3.5')} Add note</button>
+      </div>
+      <div id="notesContainer" class="space-y-2"></div>
+    </div>
+
+    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+      <button type="button" data-action="close-modal" data-modal="recipeForm" class="px-4 py-2 rounded-lg text-sm font-semibold text-slate-500 hover:bg-slate-50">Cancel</button>
+      <button type="submit" class="px-4 py-2 rounded-lg bg-navy-700 text-white text-sm font-semibold hover:bg-navy-600">${isEdit ? 'Save changes' : 'Create recipe'}</button>
+    </div>
+  </form>`;
+  return modalShell('recipeForm', isEdit ? 'Edit Recipe' : 'New Recipe', ICON.plus(), body, 'max-w-2xl');
+}
+
+function ingredientRowHtml(item) {
+  return `
+  <div class="ingredient-row grid grid-cols-12 gap-1.5 items-center">
+    <input type="text" data-f="ingName" class="col-span-4 rounded-lg border-slate-300 text-xs" placeholder="Ingredient" value="${escapeAttr(item?.name || '')}">
+    <input type="number" step="any" data-f="ingMetricQty" class="col-span-1 rounded-lg border-slate-300 text-xs tnum" placeholder="Qty" value="${item?.metricQty || ''}">
+    <input type="text" list="unitSuggestions" data-f="ingMetricUnit" class="col-span-2 rounded-lg border-slate-300 text-xs" placeholder="unit" value="${escapeAttr(item?.metricUnit || '')}">
+    <input type="number" step="any" data-f="ingUsQty" class="col-span-1 rounded-lg border-slate-300 text-xs tnum" placeholder="Qty" value="${item?.usQty || ''}">
+    <input type="text" list="unitSuggestions" data-f="ingUsUnit" class="col-span-2 rounded-lg border-slate-300 text-xs" placeholder="unit" value="${escapeAttr(item?.usUnit || '')}">
+    <label class="col-span-1 flex items-center justify-center" title="Scales with servings/pan">
+      <input type="checkbox" data-f="ingScalable" class="h-3.5 w-3.5 rounded text-navy-700" ${item?.scalable !== false ? 'checked' : ''}>
+    </label>
+    <button type="button" data-action="remove-ingredient" class="col-span-1 text-slate-300 hover:text-red-500 justify-self-center" aria-label="Remove ingredient">${ICON.close('w-3.5 h-3.5')}</button>
+  </div>`;
+}
+function addIngredientRow(sectionBlock, item) {
+  sectionBlock.querySelector('.ingredient-rows').insertAdjacentHTML('beforeend', ingredientRowHtml(item));
+}
+function addSectionBlock(data) {
+  const container = document.getElementById('sectionsContainer');
+  const html = `
+  <div class="section-block rounded-xl border border-slate-200 p-3 space-y-2">
+    <div class="flex items-center gap-2">
+      <input type="text" data-f="sectionName" class="flex-1 rounded-lg border-slate-300 text-sm font-semibold" placeholder="Section name (e.g. Crust, Filling)" value="${escapeAttr(data?.name || '')}">
+      <button type="button" data-action="remove-section" class="text-slate-300 hover:text-red-500" aria-label="Remove section">${ICON.close('w-4 h-4')}</button>
+    </div>
+    <div class="grid grid-cols-12 gap-1.5 text-[9.5px] font-bold uppercase tracking-wide text-slate-400 px-0.5">
+      <span class="col-span-4">Name</span><span class="col-span-1">Qty</span><span class="col-span-2">Metric</span><span class="col-span-1">Qty</span><span class="col-span-2">US</span><span class="col-span-1 text-center">Scales</span><span class="col-span-1"></span>
+    </div>
+    <div class="ingredient-rows space-y-1.5"></div>
+    <button type="button" data-action="add-ingredient" class="text-xs font-semibold text-navy-700 hover:underline flex items-center gap-1">${ICON.plus('w-3.5 h-3.5')} Add ingredient</button>
+  </div>`;
+  container.insertAdjacentHTML('beforeend', html);
+  const block = container.lastElementChild;
+  const items = (data && data.items && data.items.length) ? data.items : [null];
+  items.forEach(it => addIngredientRow(block, it));
+}
+function addStepRow(text) {
+  document.getElementById('stepsContainer').insertAdjacentHTML('beforeend', `
+    <div class="step-row flex items-start gap-2">
+      <textarea rows="2" class="flex-1 rounded-lg border-slate-300 text-sm" placeholder="Describe this step…">${escapeHtml(text || '')}</textarea>
+      <button type="button" data-action="remove-step" class="mt-2 text-slate-300 hover:text-red-500 flex-none" aria-label="Remove step">${ICON.close('w-4 h-4')}</button>
+    </div>`);
+}
+function addNoteRow(text) {
+  document.getElementById('notesContainer').insertAdjacentHTML('beforeend', `
+    <div class="note-row flex items-start gap-2">
+      <textarea rows="2" class="flex-1 rounded-lg border-slate-300 text-sm" placeholder="A helpful tip or substitution…">${escapeHtml(text || '')}</textarea>
+      <button type="button" data-action="remove-note" class="mt-2 text-slate-300 hover:text-red-500 flex-none" aria-label="Remove note">${ICON.close('w-4 h-4')}</button>
+    </div>`);
+}
+
+function openRecipeForm(mode, id) {
+  state.recipeFormOpen = true;
+  state.recipeFormMode = mode;
+  state.recipeFormEditingId = id || null;
+  renderModals();
+  const firstInput = document.getElementById('rf-title');
+  if (firstInput) firstInput.focus();
+}
+function closeRecipeForm() {
+  state.recipeFormOpen = false;
+  state.recipeFormEditingId = null;
+  renderModals();
+}
+function populateRecipeForm() {
+  const isEdit = state.recipeFormMode === 'edit';
+  const recipe = isEdit ? findRecipe(state.recipeFormEditingId) : null;
+
+  document.getElementById('rf-title').value = recipe?.title || '';
+  document.getElementById('rf-category').value = recipe?.category || '';
+  document.getElementById('rf-source').value = recipe?.source || '';
+  document.getElementById('rf-servings').value = recipe?.baseServings ?? 4;
+  document.getElementById('rf-servingsUnit').value = recipe?.servingsUnit || 'servings';
+  document.getElementById('rf-prepTime').value = recipe?.prepTime || '';
+  document.getElementById('rf-cookTime').value = recipe?.cookTime || '';
+  document.getElementById('rf-tempC').value = recipe?.ovenTempC ?? '';
+  document.getElementById('rf-tempF').value = recipe?.ovenTempF ?? '';
+  document.getElementById('rf-panShape').value = recipe?.pan?.shape || '';
+  document.getElementById('rf-panD1').value = recipe?.pan?.d1 ?? '';
+  document.getElementById('rf-panD2').value = recipe?.pan?.d2 ?? '';
+
+  document.getElementById('sectionsContainer').innerHTML = '';
+  document.getElementById('stepsContainer').innerHTML = '';
+  document.getElementById('notesContainer').innerHTML = '';
+
+  if (isEdit && recipe) {
+    (recipe.sections || []).forEach(sec => addSectionBlock(sec));
+    (recipe.steps || []).forEach(s => addStepRow(s));
+    (recipe.notes || []).forEach(n => addNoteRow(n));
+    if (!recipe.sections || !recipe.sections.length) addSectionBlock();
+  } else {
+    addSectionBlock();
+    addStepRow();
+  }
+}
+
+function collectRecipeFormData() {
+  const sections = [];
+  document.querySelectorAll('#sectionsContainer .section-block').forEach(block => {
+    const name = block.querySelector('[data-f="sectionName"]').value.trim() || 'Ingredients';
+    const items = [];
+    block.querySelectorAll('.ingredient-row').forEach(row => {
+      const nm = row.querySelector('[data-f="ingName"]').value.trim();
+      if (!nm) return;
+      items.push({
+        name: nm,
+        metricQty: parseFloat(row.querySelector('[data-f="ingMetricQty"]').value) || 0,
+        metricUnit: row.querySelector('[data-f="ingMetricUnit"]').value.trim() || 'g',
+        usQty: parseFloat(row.querySelector('[data-f="ingUsQty"]').value) || 0,
+        usUnit: row.querySelector('[data-f="ingUsUnit"]').value.trim() || 'oz',
+        scalable: row.querySelector('[data-f="ingScalable"]').checked
+      });
+    });
+    if (items.length) sections.push({ name, items });
+  });
+
+  const steps = [];
+  document.querySelectorAll('#stepsContainer .step-row textarea').forEach(t => { if (t.value.trim()) steps.push(t.value.trim()); });
+  const notes = [];
+  document.querySelectorAll('#notesContainer .note-row textarea').forEach(t => { if (t.value.trim()) notes.push(t.value.trim()); });
+
+  const panShape = document.getElementById('rf-panShape').value;
+  const pan = panShape ? {
+    shape: panShape,
+    d1: parseFloat(document.getElementById('rf-panD1').value) || 0,
+    d2: parseFloat(document.getElementById('rf-panD2').value) || null
+  } : null;
+
+  return {
+    title: document.getElementById('rf-title').value.trim(),
+    category: document.getElementById('rf-category').value.trim() || 'Uncategorized',
+    source: document.getElementById('rf-source').value.trim(),
+    baseServings: Math.max(1, parseInt(document.getElementById('rf-servings').value, 10) || 1),
+    servingsUnit: document.getElementById('rf-servingsUnit').value.trim() || 'servings',
+    prepTime: document.getElementById('rf-prepTime').value.trim(),
+    cookTime: document.getElementById('rf-cookTime').value.trim(),
+    ovenTempC: document.getElementById('rf-tempC').value ? parseFloat(document.getElementById('rf-tempC').value) : null,
+    ovenTempF: document.getElementById('rf-tempF').value ? parseFloat(document.getElementById('rf-tempF').value) : null,
+    pan,
+    sections,
+    steps,
+    notes
+  };
+}
+
+function submitRecipeForm(e) {
+  e.preventDefault();
+  const data = collectRecipeFormData();
+  if (!data.title) { showToast('Please give the recipe a title.', 'error'); return; }
+  if (!data.sections.length) { showToast('Add at least one ingredient.', 'error'); return; }
+
+  if (state.recipeFormMode === 'edit' && state.recipeFormEditingId) {
+    const idx = state.recipes.findIndex(r => r.id === state.recipeFormEditingId);
+    if (idx > -1) state.recipes[idx] = { ...state.recipes[idx], ...data, updatedAt: Date.now() };
+  } else {
+    const newRecipe = { id: uid(), ...data, createdAt: Date.now(), updatedAt: Date.now() };
+    state.recipes.push(newRecipe);
+    state.activeRecipeId = newRecipe.id;
+    delete state.scaleFactors[newRecipe.id];
+  }
+  persist();
+  closeRecipeForm();
+  syncPanFromActiveRecipe();
+  render();
+  showToast(state.recipeFormMode === 'edit' ? 'Recipe updated.' : 'Recipe created.', 'success');
+}
+
+/* =========================================================================
+   RECIPE ACTIONS
+   ========================================================================= */
+function selectRecipe(id) {
+  state.activeRecipeId = id;
+  syncPanFromActiveRecipe();
+  render();
+  document.getElementById('sidebar').classList.remove('sidebar-open');
+  document.getElementById('sidebarBackdrop').classList.add('hidden');
+}
+function deleteRecipe(id) {
+  const r = findRecipe(id);
+  if (!r) return;
+  if (!confirm(`Delete "${r.title}"? This can\u2019t be undone.`)) return;
+  state.recipes = state.recipes.filter(x => x.id !== id);
+  delete state.scaleFactors[id];
+  if (state.activeRecipeId === id) state.activeRecipeId = state.recipes[0]?.id || null;
+  persist();
+  syncPanFromActiveRecipe();
+  render();
+  showToast('Recipe deleted.', 'info');
+}
+function applyServingsDelta(id, delta) {
+  const recipe = findRecipe(id);
+  if (!recipe) return;
+  const current = servingsFor(recipe);
+  const next = clamp(current + delta, 1, 999);
+  state.scaleFactors[id] = { factor: next / recipe.baseServings, targetServings: next };
+  render();
+}
+function resetServings(id) {
+  delete state.scaleFactors[id];
+  render();
+}
+function applyPanRatio(id) {
+  const recipe = findRecipe(id);
+  if (!recipe) return;
+  const areaFrom = computePanArea(state.panFrom);
+  const areaTo = computePanArea(state.panTo);
+  if (!areaFrom || !areaTo) { showToast('Enter valid pan dimensions first.', 'error'); return; }
+  const ratio = areaTo / areaFrom;
+  const targetServings = Math.max(1, Math.round(recipe.baseServings * ratio));
+  state.scaleFactors[id] = { factor: ratio, targetServings };
+  render();
+  showToast(`Scaled recipe ${ratio.toFixed(2)}× for the new pan.`, 'success');
+}
+
+/* =========================================================================
+   EXPORT / IMPORT
+   ========================================================================= */
+function exportJSON() {
+  const payload = { app: 'CulinaryVault', version: 1, exportedAt: new Date().toISOString(), recipes: state.recipes };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `culinaryvault-recipes-${dateStamp()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast('Recipes exported.', 'success');
+}
+function handleImportFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      const incoming = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.recipes) ? parsed.recipes : null);
+      if (!incoming) throw new Error('Unrecognized file format');
+      let added = 0, updated = 0;
+      incoming.forEach(r => {
+        if (!r || !r.title) return;
+        const idx = r.id ? state.recipes.findIndex(x => x.id === r.id) : -1;
+        if (idx > -1) { state.recipes[idx] = r; updated++; }
+        else { if (!r.id) r.id = uid(); state.recipes.push(r); added++; }
+      });
+      if (!added && !updated) { showToast('No valid recipes found in that file.', 'error'); return; }
+      persist();
+      if (!state.activeRecipeId) state.activeRecipeId = state.recipes[0]?.id || null;
+      render();
+      showToast(`Imported: ${added} added, ${updated} updated.`, 'success');
+    } catch (err) {
+      showToast('Import failed — that doesn\u2019t look like a CulinaryVault JSON file.', 'error');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+/* =========================================================================
+   GLOBAL EVENT DELEGATION
+   ========================================================================= */
+function bindGlobalEvents() {
+  document.addEventListener('click', onGlobalClick);
+  document.addEventListener('submit', onGlobalSubmit);
+  document.addEventListener('input', onGlobalInput);
+  document.addEventListener('change', onGlobalChange);
+  document.addEventListener('keydown', onGlobalKeydown);
+  document.getElementById('importFileInput').addEventListener('change', handleImportFile);
+}
+
+function onGlobalClick(e) {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const action = btn.dataset.action;
+
+  switch (action) {
+    case 'toggle-sidebar': {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      const opening = !sb.classList.contains('sidebar-open');
+      sb.classList.toggle('sidebar-open', opening);
+      bd.classList.toggle('hidden', !opening);
+      break;
+    }
+    case 'set-units':
+      state.unitSystem = btn.dataset.unit;
+      persistPrefs();
+      render();
+      break;
+    case 'select-recipe':
+      selectRecipe(btn.dataset.id);
+      break;
+    case 'filter-category':
+      state.categoryFilter = btn.dataset.cat;
+      renderSidebar();
+      break;
+    case 'open-new-recipe':
+      openRecipeForm('create');
+      break;
+    case 'open-edit-recipe':
+      openRecipeForm('edit', btn.dataset.id);
+      break;
+    case 'delete-recipe':
+      deleteRecipe(btn.dataset.id);
+      break;
+    case 'servings-inc':
+      applyServingsDelta(btn.dataset.id, 1);
+      break;
+    case 'servings-dec':
+      applyServingsDelta(btn.dataset.id, -1);
+      break;
+    case 'servings-reset':
+      resetServings(btn.dataset.id);
+      break;
+    case 'toggle-pan-details':
+      // allow native <details> toggle, just track state for re-renders
+      setTimeout(() => {
+        const d = document.querySelector('[data-role="pan-details"]');
+        state.panConverterOpen = d ? d.open : state.panConverterOpen;
+      }, 0);
+      break;
+    case 'pan-preset': {
+      const which = btn.dataset.pan === 'from' ? 'panFrom' : 'panTo';
+      state[which].d1 = parseFloat(btn.dataset.d1);
+      state[which].d2 = state[which].d1;
+      state.panConverterOpen = true;
+      renderMain();
+      break;
+    }
+    case 'pan-preset-rect': {
+      const which = btn.dataset.pan === 'from' ? 'panFrom' : 'panTo';
+      state[which].d1 = parseFloat(btn.dataset.d1);
+      state[which].d2 = parseFloat(btn.dataset.d2);
+      state.panConverterOpen = true;
+      renderMain();
+      break;
+    }
+    case 'apply-pan-ratio':
+      applyPanRatio(btn.dataset.id);
+      break;
+    case 'add-timer': {
+      const input = document.getElementById('customTimerMinutes');
+      const minutes = input && input.value ? parseFloat(input.value) : 10;
+      createTimer(minutes);
+      if (input) input.value = '';
+      break;
+    }
+    case 'timer-adjust':
+      adjustTimer(btn.dataset.id, parseInt(btn.dataset.delta, 10));
+      break;
+    case 'timer-toggle':
+      toggleTimerRun(btn.dataset.id);
+      break;
+    case 'timer-reset':
+      resetTimer(btn.dataset.id);
+      break;
+    case 'remove-timer':
+      removeTimer(btn.dataset.id);
+      break;
+    case 'open-kitchen-modal':
+      state.kitchenModalOpen = true;
+      renderModals();
+      break;
+    case 'close-modal':
+      if (btn.dataset.modal === 'kitchen') state.kitchenModalOpen = false;
+      if (btn.dataset.modal === 'recipeForm') { state.recipeFormOpen = false; state.recipeFormEditingId = null; }
+      renderModals();
+      break;
+    case 'export-json':
+      exportJSON();
+      break;
+    case 'trigger-import':
+      document.getElementById('importFileInput').click();
+      break;
+    case 'fetch-import-url':
+      handleFetchImportUrl();
+      break;
+    case 'parse-import-text':
+      handleParseImportText();
+      break;
+    case 'add-section':
+      addSectionBlock();
+      break;
+    case 'remove-section':
+      btn.closest('.section-block').remove();
+      break;
+    case 'add-ingredient':
+      addIngredientRow(btn.closest('.section-block'), null);
+      break;
+    case 'remove-ingredient':
+      btn.closest('.ingredient-row').remove();
+      break;
+    case 'add-step':
+      addStepRow();
+      break;
+    case 'remove-step':
+      btn.closest('.step-row').remove();
+      break;
+    case 'add-note':
+      addNoteRow();
+      break;
+    case 'remove-note':
+      btn.closest('.note-row').remove();
+      break;
+  }
+}
+
+function onGlobalSubmit(e) {
+  if (e.target && e.target.id === 'recipeForm') submitRecipeForm(e);
+}
+
+function onGlobalInput(e) {
+  if (e.target && e.target.id === 'searchInput') {
+    state.search = e.target.value;
+    renderSidebar();
+  }
+  if (e.target && e.target.dataset && e.target.dataset.action === 'timer-rename') {
+    // Update state directly without re-rendering, so the input's cursor
+    // position and focus are never disturbed while the person is typing.
+    const t = findTimer(e.target.dataset.id);
+    if (t) t.label = e.target.value || t.label;
+  }
+}
+
+function onGlobalChange(e) {
+  const el = e.target;
+  if (el.dataset && el.dataset.action === 'pan-shape') {
+    const which = el.dataset.pan === 'from' ? 'panFrom' : 'panTo';
+    state[which].shape = el.value;
+    if (!state[which].d2) state[which].d2 = state[which].d1;
+    renderMain();
+  }
+  if (el.dataset && el.dataset.action === 'pan-dim') {
+    const which = el.dataset.pan === 'from' ? 'panFrom' : 'panTo';
+    const dim = el.dataset.dim;
+    state[which][dim] = parseFloat(el.value) || 0;
+    renderMain();
+  }
+}
+
+function onGlobalKeydown(e) {
+  if (e.key === 'Escape') {
+    if (state.kitchenModalOpen) { state.kitchenModalOpen = false; renderModals(); }
+    else if (state.recipeFormOpen) { state.recipeFormOpen = false; state.recipeFormEditingId = null; renderModals(); }
+  }
+}
+
+/* =========================================================================
+   BOOT
+   ========================================================================= */
+init();
+</script>
+</body>
+</html>
