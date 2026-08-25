@@ -124,6 +124,11 @@
         <button data-action="set-units" data-unit="us" id="unitBtnUs" class="px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-colors">US</button>
       </div>
 
+      <button data-action="open-pan-modal" class="p-2 sm:px-3 sm:py-2 rounded-lg hover:bg-white/10 flex items-center gap-1.5 text-xs sm:text-sm font-medium" title="Pan size &amp; volume converter">
+        <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="8" rx="1.5"/><line x1="7" y1="8" x2="7" y2="11"/><line x1="11" y1="8" x2="11" y2="11.5"/><line x1="15" y1="8" x2="15" y2="11"/></svg>
+        <span class="hidden lg:inline">Pan Converter</span>
+      </button>
+
       <button data-action="open-kitchen-modal" class="p-2 sm:px-3 sm:py-2 rounded-lg hover:bg-white/10 flex items-center gap-1.5 text-xs sm:text-sm font-medium" title="Kitchen weight/volume converter">
         <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 7h14M5 7l-2 6a3 3 0 0 0 6 0l-2-6zM19 7l-2 6a3 3 0 0 0 6 0l-2-6z"/></svg>
         <span class="hidden lg:inline">Kitchen Converter</span>
@@ -376,7 +381,8 @@ const state = {
   scaleFactors: {},        // recipeId -> { factor, targetServings }
   panFrom: { shape: 'round', d1: 23, d2: 20 },
   panTo:   { shape: 'round', d1: 20, d2: 20 },
-  panConverterOpen: false,
+  panUnit: 'cm', // 'cm' | 'in' — deliberately independent of state.unitSystem
+  panModalOpen: false,
   timers: [],               // { id, label, totalSec, remainingSec, running, finished }
   kitchenModalOpen: false,
   recipeFormOpen: false,
@@ -562,7 +568,7 @@ function recipeDetailHtml(recipe) {
         ${notesCard(recipe)}
       </div>
       <div class="space-y-6 lg:sticky lg:top-6">
-        ${panConverterCard(recipe)}
+        ${panConverterLauncherCard(recipe)}
         ${timersCard()}
       </div>
     </div>
@@ -733,12 +739,27 @@ function computePanArea(pan) {
 const ROUND_PRESETS = [15, 18, 20, 23, 25, 26, 28, 30];
 const SQUARE_PRESETS = [20, 23, 25];
 const RECT_PRESETS = [[20, 30], [23, 33], [23, 23]];
+const ROUND_PRESETS_IN = [6, 7, 8, 9, 10, 11, 12];
+const SQUARE_PRESETS_IN = [8, 9, 10];
+const RECT_PRESETS_IN = [[8, 12], [9, 13], [9, 9]];
+function formatDim(v) { return (Math.round(v * 10) / 10).toString(); }
 
 function panPickerHtml(prefix, pan) {
-  const isMetric = state.unitSystem === 'metric';
+  const inUnit = state.panUnit === 'in';
   const shape = pan.shape;
-  const inLabel = (cm) => isMetric ? '' : ` <span class="text-slate-400">(${cmToIn(cm).toFixed(1)}")</span>`;
-  const presets = shape === 'round' ? ROUND_PRESETS : shape === 'square' ? SQUARE_PRESETS : null;
+  const dimLabel = shape === 'round' ? 'Diameter' : shape === 'square' ? 'Side' : 'Length';
+  const unitSuffix = inUnit ? 'in' : 'cm';
+  const displayD1 = inUnit ? cmToIn(pan.d1) : pan.d1;
+  const displayD2 = inUnit ? cmToIn(pan.d2 || pan.d1) : (pan.d2 || pan.d1);
+  const noteD1 = inUnit ? `${formatDim(pan.d1)} cm` : `${formatDim(cmToIn(pan.d1))}"`;
+
+  const roundPresets = inUnit ? ROUND_PRESETS_IN : ROUND_PRESETS;
+  const squarePresets = inUnit ? SQUARE_PRESETS_IN : SQUARE_PRESETS;
+  const rectPresets = inUnit ? RECT_PRESETS_IN : RECT_PRESETS;
+  const presets = shape === 'round' ? roundPresets : shape === 'square' ? squarePresets : null;
+  const toCm = (v) => inUnit ? Math.round(inToCm(v) * 10) / 10 : v;
+  const presetLabel = (v) => inUnit ? `${v}"` : `${v}cm`;
+  const isActivePreset = (v) => Math.abs(pan.d1 - toCm(v)) < 0.05;
 
   return `
   <div class="rounded-xl border border-slate-200 p-3 space-y-2.5">
@@ -751,55 +772,71 @@ function panPickerHtml(prefix, pan) {
     </div>
     <div class="flex items-center gap-2">
       <label class="flex-1 text-xs text-slate-500">
-        ${shape === 'round' ? 'Diameter (cm)' : shape === 'square' ? 'Side (cm)' : 'Length (cm)'}
-        <input type="number" min="1" step="0.5" data-action="pan-dim" data-pan="${prefix}" data-dim="d1" value="${pan.d1}" class="mt-0.5 w-full rounded-lg border-slate-300 text-sm tnum py-1.5">
+        ${dimLabel} (${unitSuffix})
+        <input type="number" min="0.5" step="0.1" data-action="pan-dim" data-pan="${prefix}" data-dim="d1" value="${formatDim(displayD1)}" class="mt-0.5 w-full rounded-lg border-slate-300 text-sm tnum py-1.5">
       </label>
       ${shape === 'rectangle' ? `
-      <label class="flex-1 text-xs text-slate-500">Width (cm)
-        <input type="number" min="1" step="0.5" data-action="pan-dim" data-pan="${prefix}" data-dim="d2" value="${pan.d2 || pan.d1}" class="mt-0.5 w-full rounded-lg border-slate-300 text-sm tnum py-1.5">
+      <label class="flex-1 text-xs text-slate-500">Width (${unitSuffix})
+        <input type="number" min="0.5" step="0.1" data-action="pan-dim" data-pan="${prefix}" data-dim="d2" value="${formatDim(displayD2)}" class="mt-0.5 w-full rounded-lg border-slate-300 text-sm tnum py-1.5">
       </label>` : ''}
     </div>
-    <p class="text-[11px] text-slate-400">${escapeHtml(inLabel(pan.d1).replace(/<[^>]+>/g, m => m))}</p>
+    <p class="text-[11px] text-slate-400">(${noteD1})</p>
     ${presets ? `
     <div class="flex flex-wrap gap-1">
-      ${presets.map(p => `<button data-action="pan-preset" data-pan="${prefix}" data-d1="${p}" class="px-2 py-1 rounded-md text-[11px] font-semibold border ${p === pan.d1 ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-slate-500 border-slate-200 hover:border-navy-300'}">${p}cm</button>`).join('')}
+      ${presets.map(p => `<button data-action="pan-preset" data-pan="${prefix}" data-d1="${toCm(p)}" class="px-2 py-1 rounded-md text-[11px] font-semibold border ${isActivePreset(p) ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-slate-500 border-slate-200 hover:border-navy-300'}">${presetLabel(p)}</button>`).join('')}
     </div>` : `
     <div class="flex flex-wrap gap-1">
-      ${RECT_PRESETS.map(([a,b]) => `<button data-action="pan-preset-rect" data-pan="${prefix}" data-d1="${a}" data-d2="${b}" class="px-2 py-1 rounded-md text-[11px] font-semibold border ${(a===pan.d1&&b===pan.d2) ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-slate-500 border-slate-200 hover:border-navy-300'}">${a}×${b}</button>`).join('')}
+      ${rectPresets.map(([a,b]) => `<button data-action="pan-preset-rect" data-pan="${prefix}" data-d1="${toCm(a)}" data-d2="${toCm(b)}" class="px-2 py-1 rounded-md text-[11px] font-semibold border ${(isActivePreset(a) && Math.abs((pan.d2||pan.d1)-toCm(b))<0.05) ? 'bg-navy-700 text-white border-navy-700' : 'bg-white text-slate-500 border-slate-200 hover:border-navy-300'}">${presetLabel(a)}×${inUnit?b+'"':b}</button>`).join('')}
     </div>`}
   </div>`;
 }
 
-function panConverterCard(recipe) {
+function panConverterLauncherCard(recipe) {
+  return `
+  <section class="rounded-2xl bg-white border border-slate-200 shadow-card p-5 sm:p-6">
+    <h2 class="flex items-center gap-2 text-lg font-bold text-navy-800 mb-2">${ICON.ruler()} Pan Converter</h2>
+    <p class="text-xs text-slate-500 mb-4 leading-relaxed">Compare this recipe&rsquo;s pan against any other size or shape, in cm or inches, and scale the ingredients to match.</p>
+    <button data-action="open-pan-modal" class="w-full py-2.5 rounded-lg bg-navy-700 text-white text-sm font-semibold hover:bg-navy-600 flex items-center justify-center gap-1.5">${ICON.ruler('w-4 h-4')} Open Pan Converter</button>
+  </section>`;
+}
+
+function panModalHtml() {
+  const recipe = findRecipe(state.activeRecipeId);
   const areaFrom = computePanArea(state.panFrom);
   const areaTo = computePanArea(state.panTo);
   const ratio = areaFrom > 0 ? areaTo / areaFrom : 1;
-  const newServings = Math.max(1, Math.round((recipe.baseServings || 1) * ratio));
-  const pct = ((ratio - 1) * 100);
+  const pct = (ratio - 1) * 100;
   const pctLabel = pct >= 0 ? `+${pct.toFixed(0)}%` : `${pct.toFixed(0)}%`;
 
-  return `
-  <details ${state.panConverterOpen ? 'open' : ''} class="rounded-2xl bg-white border border-slate-200 shadow-card overflow-hidden" data-role="pan-details">
-    <summary data-action="toggle-pan-details" class="cursor-pointer select-none px-5 py-4 font-bold text-navy-800 flex items-center justify-between">
-      <span class="flex items-center gap-2 text-base">${ICON.ruler()} Pan Converter</span>
-      ${ICON.chevron()}
-    </summary>
-    <div class="px-5 pb-5 pt-1 space-y-4 border-t border-slate-100">
-      <div>
-        <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">From (this recipe)</p>
-        ${panPickerHtml('from', state.panFrom)}
+  const body = `
+  <div class="space-y-4">
+    <div class="flex items-center justify-between gap-3">
+      <p class="text-[11px] text-slate-400 leading-snug">A general-purpose pan calculator — works with or without a recipe open. Units here are independent of the Metric/US switch.</p>
+      <div class="flex items-center rounded-lg bg-slate-100 p-0.5 flex-none" role="group" aria-label="Pan converter units">
+        <button data-action="set-pan-unit" data-unit="cm" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${state.panUnit === 'cm' ? 'bg-navy-700 text-white' : 'text-slate-500'}">cm</button>
+        <button data-action="set-pan-unit" data-unit="in" class="px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${state.panUnit === 'in' ? 'bg-navy-700 text-white' : 'text-slate-500'}">in</button>
       </div>
-      <div>
-        <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">To (target pan)</p>
-        ${panPickerHtml('to', state.panTo)}
-      </div>
-      <div class="rounded-xl bg-navy-50 border border-navy-100 p-4 text-center">
-        <p class="text-2xl font-bold tnum text-navy-800">${ratio.toFixed(2)}×</p>
-        <p class="text-xs text-slate-500 mt-0.5">batter needed <span class="tnum">(${pctLabel})</span> · ≈ <span class="tnum font-semibold">${newServings}</span> ${escapeHtml(recipe.servingsUnit || 'servings')}</p>
-      </div>
-      <button data-action="apply-pan-ratio" data-id="${recipe.id}" class="w-full py-2.5 rounded-lg bg-navy-700 text-white text-sm font-semibold hover:bg-navy-600">Apply Pan Ratio to Active Recipe</button>
     </div>
-  </details>`;
+    <div>
+      <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">From</p>
+      ${panPickerHtml('from', state.panFrom)}
+    </div>
+    <div>
+      <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-1.5">To</p>
+      ${panPickerHtml('to', state.panTo)}
+    </div>
+    <div class="rounded-xl bg-navy-50 border border-navy-100 p-4 text-center">
+      <p class="text-2xl font-bold tnum text-navy-800">${ratio.toFixed(2)}×</p>
+      <p class="text-xs text-slate-500 mt-0.5">batter/dough needed <span class="tnum">(${pctLabel})</span>
+        ${recipe ? ` · ≈ <span class="tnum font-semibold">${Math.max(1, Math.round((recipe.baseServings || 1) * ratio))}</span> ${escapeHtml(recipe.servingsUnit || 'servings')} of &ldquo;${escapeHtml(recipe.title)}&rdquo;` : ''}
+      </p>
+    </div>
+    ${recipe
+      ? `<button data-action="apply-pan-ratio" data-id="${recipe.id}" class="w-full py-2.5 rounded-lg bg-navy-700 text-white text-sm font-semibold hover:bg-navy-600">Apply Pan Ratio to &ldquo;${escapeHtml(recipe.title)}&rdquo;</button>`
+      : `<p class="text-xs text-slate-400 text-center">Open a recipe first if you&rsquo;d like to apply this ratio directly to its ingredients — the calculator itself works fine without one.</p>`
+    }
+  </div>`;
+  return modalShell('panConverter', 'Pan Converter', ICON.ruler(), body, 'max-w-md');
 }
 
 /* ---------- Timers card ---------- */
@@ -966,9 +1003,10 @@ function showToast(message, type = 'info', duration = 3200) {
    ========================================================================= */
 function renderModals() {
   const root = document.getElementById('modalRoot');
-  const anyOpen = state.kitchenModalOpen || state.recipeFormOpen;
+  const anyOpen = state.kitchenModalOpen || state.panModalOpen || state.recipeFormOpen;
   let html = '';
   if (state.kitchenModalOpen) html += kitchenModalHtml();
+  if (state.panModalOpen) html += panModalHtml();
   if (state.recipeFormOpen) html += recipeFormModalHtml();
   root.innerHTML = html;
   if (state.recipeFormOpen) populateRecipeForm();
@@ -1619,7 +1657,9 @@ function applyPanRatio(id) {
   const ratio = areaTo / areaFrom;
   const targetServings = Math.max(1, Math.round(recipe.baseServings * ratio));
   state.scaleFactors[id] = { factor: ratio, targetServings };
+  state.panModalOpen = false;
   render();
+  renderModals();
   showToast(`Scaled recipe ${ratio.toFixed(2)}× for the new pan.`, 'success');
 }
 
@@ -1724,27 +1764,22 @@ function onGlobalClick(e) {
     case 'servings-reset':
       resetServings(btn.dataset.id);
       break;
-    case 'toggle-pan-details':
-      // allow native <details> toggle, just track state for re-renders
-      setTimeout(() => {
-        const d = document.querySelector('[data-role="pan-details"]');
-        state.panConverterOpen = d ? d.open : state.panConverterOpen;
-      }, 0);
+    case 'set-pan-unit':
+      state.panUnit = btn.dataset.unit;
+      renderModals();
       break;
     case 'pan-preset': {
       const which = btn.dataset.pan === 'from' ? 'panFrom' : 'panTo';
       state[which].d1 = parseFloat(btn.dataset.d1);
       state[which].d2 = state[which].d1;
-      state.panConverterOpen = true;
-      renderMain();
+      renderModals();
       break;
     }
     case 'pan-preset-rect': {
       const which = btn.dataset.pan === 'from' ? 'panFrom' : 'panTo';
       state[which].d1 = parseFloat(btn.dataset.d1);
       state[which].d2 = parseFloat(btn.dataset.d2);
-      state.panConverterOpen = true;
-      renderMain();
+      renderModals();
       break;
     }
     case 'apply-pan-ratio':
@@ -1773,8 +1808,14 @@ function onGlobalClick(e) {
       state.kitchenModalOpen = true;
       renderModals();
       break;
+    case 'open-pan-modal':
+      syncPanFromActiveRecipe();
+      state.panModalOpen = true;
+      renderModals();
+      break;
     case 'close-modal':
       if (btn.dataset.modal === 'kitchen') state.kitchenModalOpen = false;
+      if (btn.dataset.modal === 'panConverter') state.panModalOpen = false;
       if (btn.dataset.modal === 'recipeForm') { state.recipeFormOpen = false; state.recipeFormEditingId = null; }
       renderModals();
       break;
@@ -1840,19 +1881,21 @@ function onGlobalChange(e) {
     const which = el.dataset.pan === 'from' ? 'panFrom' : 'panTo';
     state[which].shape = el.value;
     if (!state[which].d2) state[which].d2 = state[which].d1;
-    renderMain();
+    renderModals();
   }
   if (el.dataset && el.dataset.action === 'pan-dim') {
     const which = el.dataset.pan === 'from' ? 'panFrom' : 'panTo';
     const dim = el.dataset.dim;
-    state[which][dim] = parseFloat(el.value) || 0;
-    renderMain();
+    const raw = parseFloat(el.value) || 0;
+    state[which][dim] = state.panUnit === 'in' ? inToCm(raw) : raw;
+    renderModals();
   }
 }
 
 function onGlobalKeydown(e) {
   if (e.key === 'Escape') {
     if (state.kitchenModalOpen) { state.kitchenModalOpen = false; renderModals(); }
+    else if (state.panModalOpen) { state.panModalOpen = false; renderModals(); }
     else if (state.recipeFormOpen) { state.recipeFormOpen = false; state.recipeFormEditingId = null; renderModals(); }
   }
 }
